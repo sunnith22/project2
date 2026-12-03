@@ -94,7 +94,8 @@ ELIGIBLE_GRADE_MAP = {
     'DMD': ('Manager', 1, 'Deputy Managing Director'),
 }
 
-ADMIN_EMP_NOS = {'25308', '25145'}
+ADMIN_EMP_NOS = {'25308', '25145', '25570'}
+TPS_TRAINER_EMP_NOS = {'25570'}
 
 _INELIGIBLE_DESIG_KEYWORDS = (
     'TRAINEE', 'APPRENTICE', 'APPENTICE', 'APPERENTICE',
@@ -228,6 +229,8 @@ def _resolve_role_and_rank(emp_no, height, explicit_desig="", grade=""):
     - Executive / Oversight (above DM): Manager (Z32-Z51 / GM / VP / MD)
     - Admin: TPS_COORDINATOR
     """
+    if emp_no in TPS_TRAINER_EMP_NOS:
+        return 'TRAINER', 7, 'TPS Trainer'
     if emp_no in ADMIN_EMP_NOS:
         return 'TPS_COORDINATOR', 7, 'TPS Coordinator'
 

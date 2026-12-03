@@ -53,7 +53,7 @@ TPS_BASIC_ROLES = ('AE', 'TL')
 TPS_ADVANCE_ROLES = ('GL', 'AM', 'DM')
 TPS_ELIGIBLE_ROLES = ('AE', 'TL', 'GL', 'AM', 'DM')
 ADMIN_ROLES = ('TPS_COORDINATOR', 'TPS_OFFICE', 'TRAINER')
-ADMIN_EMP_NOS = ('TPS001', '25308', '25145')
+ADMIN_EMP_NOS = ('TPS001', '25308', '25145', '25570')
 
 def is_tps_admin_user(role=None, emp_no=None):
     if role and str(role).upper() in ADMIN_ROLES:

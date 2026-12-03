@@ -1482,8 +1482,16 @@
             <select id="kaizen-filter-month" onchange="kaizenDisplayLimit = 100; renderKaizensTable();" class="bg-white border border-[#CBD5E1] rounded-lg px-2.5 py-1.5 text-[13px]">
               <option value="ALL">All Months</option>
             </select>
+            <select id="kaizen-filter-dept" onchange="kaizenDisplayLimit = 100; renderKaizensTable();" class="bg-white border border-[#CBD5E1] rounded-lg px-2.5 py-1.5 text-[13px]">
+              <option value="ALL">All Departments</option>
+            </select>
             <select id="kaizen-filter-status" onchange="kaizenDisplayLimit = 100; renderKaizensTable();" class="bg-white border border-[#CBD5E1] rounded-lg px-2.5 py-1.5 text-[13px]">
               <option value="ALL">All Status</option>
+            </select>
+            <select id="kaizen-sort-points" onchange="kaizenDisplayLimit = 100; renderKaizensTable();" class="bg-white border border-[#CBD5E1] rounded-lg px-2.5 py-1.5 text-[13px]">
+              <option value="DEFAULT">Points: Default</option>
+              <option value="DESC">Points: High to Low</option>
+              <option value="ASC">Points: Low to High</option>
             </select>
           </div>
           <div class="text-xs text-[#64748B] font-mono">Records: <b id="kaizen-display-count" class="text-[#14243A]">0</b></div>
@@ -2135,7 +2143,7 @@
       if (!user) return false;
       const r = (user.hierarchy_role || '').toUpperCase();
       const e = (user.emp_no || '').toUpperCase();
-      return ['TPS_COORDINATOR', 'TPS_OFFICE', 'TRAINER'].includes(r) || ['TPS001', '25308', '25145'].includes(e);
+      return ['TPS_COORDINATOR', 'TPS_OFFICE', 'TRAINER'].includes(r) || ['TPS001', '25308', '25145', '25570'].includes(e);
     }
 
     function canViewDashboardGraphs(user) {
@@ -2403,7 +2411,7 @@
       const roleRankNames = {
         'Manager': 'MANAGER', 'DM': 'DEPUTY MANAGER', 'AM': 'ASSISTANT MANAGER',
         'GL': 'GROUP LEADER', 'TL': 'TEAM LEADER', 'AE': 'ASSOCIATE ENGINEER',
-        'WT': 'ASSOCIATE ENGINEER', 'TRAINER': 'MASTER TRAINER',
+        'WT': 'ASSOCIATE ENGINEER', 'TRAINER': 'TPS TRAINER',
         'TPS_COORDINATOR': 'TPS COORDINATOR', 'TPS_OFFICE': 'TPS COORDINATOR'
       };
       document.getElementById('user-display-role-badge').innerText = roleRankNames[user.hierarchy_role] || user.hierarchy_role || 'ASSOCIATE';
@@ -4061,12 +4069,19 @@
         if (!Array.isArray(kaizensData)) kaizensData = [];
 
         const monthSel = document.getElementById('kaizen-filter-month');
+        const deptSel = document.getElementById('kaizen-filter-dept');
         const statusSel = document.getElementById('kaizen-filter-status');
         if (monthSel) {
           const prevM = monthSel.value;
           const months = Array.from(new Set(kaizensData.map(k => (k.month_year || '').trim()).filter(Boolean)));
           monthSel.innerHTML = '<option value="ALL">All Months</option>' + months.map(m => `<option value="${escapeKaizenHtml(m)}">${escapeKaizenHtml(m)}</option>`).join('');
           if (months.includes(prevM)) monthSel.value = prevM;
+        }
+        if (deptSel) {
+          const prevD = deptSel.value;
+          const depts = Array.from(new Set(kaizensData.map(k => (k.department_name || k.line || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b));
+          deptSel.innerHTML = '<option value="ALL">All Departments</option>' + depts.map(d => `<option value="${escapeKaizenHtml(d)}">${escapeKaizenHtml(d)}</option>`).join('');
+          if (depts.includes(prevD)) deptSel.value = prevD;
         }
         if (statusSel) {
           const prevS = statusSel.value;
@@ -4085,10 +4100,13 @@
       if (!tbody) return;
       const q = (document.getElementById('kaizen-search-input')?.value || '').trim().toLowerCase();
       const monthF = document.getElementById('kaizen-filter-month')?.value || 'ALL';
+      const deptF = document.getElementById('kaizen-filter-dept')?.value || 'ALL';
       const statusF = document.getElementById('kaizen-filter-status')?.value || 'ALL';
+      const pointsSort = document.getElementById('kaizen-sort-points')?.value || 'DEFAULT';
 
       const filtered = kaizensData.filter(k => {
         if (monthF !== 'ALL' && (k.month_year || '') !== monthF) return false;
+        if (deptF !== 'ALL' && (k.department_name || k.line || '').trim() !== deptF) return false;
         if (statusF !== 'ALL' && (k.status || '').toUpperCase() !== statusF.toUpperCase()) return false;
         if (q) {
           const hay = `${k.control_no || ''} ${k.emp_no || ''} ${k.emp_name || ''} ${k.work_name || ''} ${k.actions || ''} ${k.department_name || k.line || ''}`.toLowerCase();
@@ -4096,6 +4114,12 @@
         }
         return true;
       });
+
+      if (pointsSort === 'DESC') {
+        filtered.sort((a, b) => Number(b.points || 0) - Number(a.points || 0));
+      } else if (pointsSort === 'ASC') {
+        filtered.sort((a, b) => Number(a.points || 0) - Number(b.points || 0));
+      }
 
       const countEl = document.getElementById('kaizen-display-count');
       if (countEl) countEl.innerText = filtered.length.toLocaleString();
