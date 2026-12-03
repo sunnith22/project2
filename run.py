@@ -15,10 +15,11 @@ sys.path.insert(0, BACKEND_DIR)
 from app import app
 
 if __name__ == '__main__':
-    port = int(os.environ.get('PORT', 5000))
+    host = os.environ.get('HOST', '0.0.0.0')
+    port = int(os.environ.get('PORT', 8144))
     print("=" * 70)
-    print("  TOYOTA INDUSTRIES ENGINE INDIA (TIEI) - GD DIVISION")
+    print("  TOYOTA INDUSTRIES ENGINE INDIA (TIEI)")
     print("  TPS Competency Development & Learning Management System")
-    print(f"  Live Application running on: http://127.0.0.1:{port}")
+    print(f"  Live Application running on: http://{host}:{port}")
     print("=" * 70)
-    app.run(host='127.0.0.1', port=port, debug=False)
+    app.run(host=host, port=port, debug=False)

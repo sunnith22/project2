@@ -2626,6 +2626,7 @@ def check_promotion_readiness(emp_id):
     })
 
 if __name__ == '__main__':
-    port = int(os.environ.get('PORT', 5000))
-    print(f"Starting Toyota Industries Engine India TPS LMS Live Application on http://127.0.0.1:{port} ...")
-    app.run(host='127.0.0.1', port=port, debug=False)
+    host = os.environ.get('HOST', '0.0.0.0')
+    port = int(os.environ.get('PORT', 8144))
+    print(f"Starting Toyota Industries Engine India TPS LMS Live Application on http://{host}:{port} ...")
+    app.run(host=host, port=port, debug=False)
