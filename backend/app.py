@@ -846,13 +846,13 @@ def get_stats():
         SELECT c.issue_date, c.level_name, e.hierarchy_role
         FROM certifications c
         JOIN employees e ON c.emp_id = e.id
-        WHERE c.issue_date LIKE '2026-%'
+        WHERE c.issue_date LIKE ?
     """
-    cert_params = []
+    cert_params = ['2026-%']
     if allowed_emp_nos is not None:
         placeholders = ','.join(['?'] * len(allowed_emp_nos))
         cert_sql += f" AND e.emp_no IN ({placeholders})"
-        cert_params = list(allowed_emp_nos)
+        cert_params.extend(list(allowed_emp_nos))
     cert_rows = cursor.execute(cert_sql, cert_params).fetchall()
     for r in cert_rows:
         d_str = str((r['issue_date'] if isinstance(r, dict) else r[0]) or '')

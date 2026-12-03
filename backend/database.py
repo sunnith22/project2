@@ -37,8 +37,12 @@ class PostgresCursorWrapper:
         self._cursor = pg_cursor
 
     def execute(self, query, params=None):
-        # Convert SQLite ? placeholders to PostgreSQL %s placeholders
-        pg_query = query.replace('?', '%s')
+        # Convert SQLite ? placeholders to PostgreSQL %s placeholders.
+        # Escape literal % only when params are passed (psycopg2 formats % placeholders iff vars is not None).
+        if params is not None:
+            pg_query = query.replace('%', '%%').replace('?', '%s')
+        else:
+            pg_query = query.replace('?', '%s')
         
         # Handle SQLite AUTOINCREMENT in DDL -> SERIAL
         pg_query = re.sub(r"\bINTEGER\s+PRIMARY\s+KEY\s+AUTOCOMMIT\b|\bINTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT\b", "SERIAL PRIMARY KEY", pg_query, flags=re.IGNORECASE)
@@ -63,7 +67,7 @@ class PostgresCursorWrapper:
         return self
 
     def executemany(self, query, seq_of_params):
-        pg_query = query.replace('?', '%s')
+        pg_query = query.replace('%', '%%').replace('?', '%s')
         pg_query = re.sub(r"\bdatetime\('now'\)", "NOW()", pg_query, flags=re.IGNORECASE)
         self._cursor.executemany(pg_query, seq_of_params)
         return self
