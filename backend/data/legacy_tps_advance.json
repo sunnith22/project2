@@ -6,18 +6,6 @@
     "batch_dates": "Jun 15-Jun 19"
   },
   {
-    "employee_name": "Raghavendra Kammar",
-    "department": "GD M",
-    "batch_no": "Batch#1",
-    "batch_dates": "Jun 15-Jun 19"
-  },
-  {
-    "employee_name": "Devaraj T",
-    "department": "GD K",
-    "batch_no": "Batch#1",
-    "batch_dates": "Jun 15-Jun 19"
-  },
-  {
     "employee_name": "Mallikarjun",
     "department": "TNGA M",
     "batch_no": "Batch#1",
@@ -96,12 +84,6 @@
     "batch_dates": "Aug 24-Aug 28"
   },
   {
-    "employee_name": "Kumar AC",
-    "department": "GD K",
-    "batch_no": "Batch#2",
-    "batch_dates": "Aug 24-Aug 28"
-  },
-  {
     "employee_name": "Vinay D",
     "department": "TNGA M",
     "batch_no": "Batch#2",
@@ -110,12 +92,6 @@
   {
     "employee_name": "Srinivasa D",
     "department": "TNGA M",
-    "batch_no": "Batch#2",
-    "batch_dates": "Aug 24-Aug 28"
-  },
-  {
-    "employee_name": "Kalyan",
-    "department": "TNGA K",
     "batch_no": "Batch#2",
     "batch_dates": "Aug 24-Aug 28"
   },
