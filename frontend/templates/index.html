@@ -89,11 +89,14 @@
     }
 
     .ent-kpi-val {
-      font-size: 30px;
-      line-height: 1.15;
+      font-size: clamp(1.1rem, 1.5vw, 1.65rem);
+      line-height: 1.2;
       font-weight: 700;
       font-variant-numeric: tabular-nums;
       letter-spacing: -0.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .ent-table-head {
@@ -453,50 +456,50 @@
         <!-- 4 EQUAL HORIZONTAL KPI CARDS -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <!-- KPI 1: Total Associates (Blue) -->
-          <div onclick="openKpiDetailModal('total')" class="ent-card p-4 sm:p-5 flex items-center space-x-4 cursor-pointer hover:shadow-md hover:border-[#006BB6]/40 transition" title="Click to view all TPS program associates">
+          <div onclick="openKpiDetailModal('total')" class="ent-card p-4 sm:p-5 flex items-center space-x-3.5 cursor-pointer hover:shadow-md hover:border-[#006BB6]/40 transition overflow-hidden" title="Click to view all TPS program associates">
             <div class="w-12 h-12 rounded-xl bg-[#EBF4FC] text-[#006BB6] flex items-center justify-center text-xl shrink-0">
               <i class="fa-solid fa-users"></i>
             </div>
-            <div class="min-w-0">
-              <div class="text-[13px] font-medium text-[#64748B]">Total Associates</div>
+            <div class="min-w-0 flex-1">
+              <div class="text-[13px] font-medium text-[#64748B] truncate">Total Associates</div>
               <div id="stat-total-emps" class="ent-kpi-val text-[#14243A] mt-0.5">0</div>
-              <div id="stat-total-sub" class="text-xs text-[#64748B] mt-0.5">All Divisions (AE – DM)</div>
+              <div id="stat-total-sub" class="text-xs text-[#64748B] mt-0.5 truncate">All Divisions (AE – DM)</div>
             </div>
           </div>
 
           <!-- KPI 2: TPS Basics Certified (Teal) -->
-          <div onclick="openKpiDetailModal('basics')" class="ent-card p-4 sm:p-5 flex items-center space-x-4 cursor-pointer hover:shadow-md hover:border-[#009D91]/40 transition" title="Click to view TPS Basics associates">
+          <div onclick="openKpiDetailModal('basics')" class="ent-card p-4 sm:p-5 flex items-center space-x-3.5 cursor-pointer hover:shadow-md hover:border-[#009D91]/40 transition overflow-hidden" title="Click to view TPS Basics associates">
             <div class="w-12 h-12 rounded-xl bg-[#E6F7F5] text-[#009D91] flex items-center justify-center text-xl shrink-0">
               <i class="fa-solid fa-graduation-cap"></i>
             </div>
-            <div class="min-w-0">
-              <div class="text-[13px] font-medium text-[#64748B]">TPS Basics Certified</div>
+            <div class="min-w-0 flex-1">
+              <div class="text-[13px] font-medium text-[#64748B] truncate">TPS Basics Certified</div>
               <div id="stat-basic-certified" class="ent-kpi-val text-[#14243A] mt-0.5">0</div>
-              <div id="stat-basic-sub" class="text-xs text-[#64748B] mt-0.5">0 / 0 (0.0%)</div>
+              <div id="stat-basic-sub" class="text-xs text-[#64748B] mt-0.5 truncate">0 / 0 (0.0%)</div>
             </div>
           </div>
 
           <!-- KPI 3: TPS Advance Certified (Orange) -->
-          <div onclick="openKpiDetailModal('advance')" class="ent-card p-4 sm:p-5 flex items-center space-x-4 cursor-pointer hover:shadow-md hover:border-[#F58220]/40 transition" title="Click to view TPS Advance associates">
+          <div onclick="openKpiDetailModal('advance')" class="ent-card p-4 sm:p-5 flex items-center space-x-3.5 cursor-pointer hover:shadow-md hover:border-[#F58220]/40 transition overflow-hidden" title="Click to view TPS Advance associates">
             <div class="w-12 h-12 rounded-xl bg-[#FFF3E8] text-[#F58220] flex items-center justify-center text-xl shrink-0">
               <i class="fa-solid fa-award"></i>
             </div>
-            <div class="min-w-0">
-              <div class="text-[13px] font-medium text-[#64748B]">TPS Advance Certified</div>
+            <div class="min-w-0 flex-1">
+              <div class="text-[13px] font-medium text-[#64748B] truncate">TPS Advance Certified</div>
               <div id="stat-advance-certified" class="ent-kpi-val text-[#14243A] mt-0.5">0</div>
-              <div id="stat-advance-sub" class="text-xs text-[#64748B] mt-0.5">0 / 0 (0.0%)</div>
+              <div id="stat-advance-sub" class="text-xs text-[#64748B] mt-0.5 truncate">0 / 0 (0.0%)</div>
             </div>
           </div>
 
           <!-- KPI 4: Kaizen Cost Savings (Purple) -->
-          <div onclick="openKpiDetailModal('kaizens')" class="ent-card p-4 sm:p-5 flex items-center space-x-4 cursor-pointer hover:shadow-md hover:border-[#7C3AED]/40 transition" title="Click to view Kaizen cost savings details">
+          <div onclick="openKpiDetailModal('kaizens')" class="ent-card p-4 sm:p-5 flex items-center space-x-3.5 cursor-pointer hover:shadow-md hover:border-[#7C3AED]/40 transition overflow-hidden" title="Click to view Kaizen cost savings details">
             <div class="w-12 h-12 rounded-xl bg-[#F3EEFF] text-[#7C3AED] flex items-center justify-center text-xl shrink-0">
               <i class="fa-solid fa-coins"></i>
             </div>
-            <div class="min-w-0">
-              <div class="text-[13px] font-medium text-[#64748B]">Kaizen Cost Savings</div>
-              <div id="stat-total-savings" class="ent-kpi-val text-[#14243A] mt-0.5">₹ 0.0 L</div>
-              <div class="text-xs text-[#64748B] mt-0.5"><span id="stat-approved-kaizens">0</span> Kaizens approved</div>
+            <div class="min-w-0 flex-1">
+              <div class="text-[13px] font-medium text-[#64748B] truncate">Kaizen Cost Savings</div>
+              <div id="stat-total-savings" class="ent-kpi-val text-[#14243A] mt-0.5">₹0</div>
+              <div class="text-xs text-[#64748B] mt-0.5 truncate"><span id="stat-approved-kaizens">0</span> Kaizens approved</div>
             </div>
           </div>
         </div>
@@ -1261,10 +1264,59 @@
               <p class="text-[13px] text-[#64748B]">Associates synced from Proposals API (View-Only)</p>
             </div>
           </div>
-          <span class="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#E2E8F0] text-[#64748B] text-xs font-semibold">
-            <i class="fa-solid fa-cloud-arrow-down text-[#006BB6]"></i>
-            <span>API View-Only</span>
-          </span>
+          <div class="flex items-center space-x-2">
+            <span id="proposals-chart-dept-badge" class="px-2.5 py-1 rounded-full bg-[#EBF4FC] text-[#006BB6] text-xs font-semibold">Department</span>
+            <select id="proposals-chart-dept-filter" onchange="loadProposalsKaizenCharts(this.value)" class="hidden bg-white border border-[#CBD5E1] rounded-lg px-2.5 py-1 text-xs font-semibold text-[#14243A]">
+              <option value="ALL">All Departments</option>
+            </select>
+            <span class="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#E2E8F0] text-[#64748B] text-xs font-semibold">
+              <i class="fa-solid fa-cloud-arrow-down text-[#006BB6]"></i>
+              <span>API View-Only</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Department Kaizen Analytics (2x2 Grid from Kaizens API) -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="ent-card overflow-hidden">
+            <div class="bg-[#2563EB] text-white px-4 py-2 text-[13px] font-semibold flex items-center justify-between">
+              <span>Department Suggestions - Monthly Trend</span>
+              <span id="prop-chart-total-1" class="text-[11px] bg-white/20 px-2 py-0.5 rounded-full">0</span>
+            </div>
+            <div class="p-3.5 h-56">
+              <canvas id="propKaizenMonthlyChart"></canvas>
+            </div>
+          </div>
+
+          <div class="ent-card overflow-hidden">
+            <div class="bg-[#D97706] text-white px-4 py-2 text-[13px] font-semibold flex items-center justify-between">
+              <span>Awaiting Approval - Breakdown</span>
+              <span id="prop-chart-total-2" class="text-[11px] bg-white/20 px-2 py-0.5 rounded-full">0</span>
+            </div>
+            <div class="p-3.5 h-56">
+              <canvas id="propKaizenAwaitingChart"></canvas>
+            </div>
+          </div>
+
+          <div class="ent-card overflow-hidden">
+            <div class="bg-[#65A30D] text-white px-4 py-2 text-[13px] font-semibold flex items-center justify-between">
+              <span>High Value - Top Points</span>
+              <span class="text-[11px] bg-white/20 px-2 py-0.5 rounded-full">Top 8</span>
+            </div>
+            <div class="p-3.5 h-56">
+              <canvas id="propKaizenPointsChart"></canvas>
+            </div>
+          </div>
+
+          <div class="ent-card overflow-hidden">
+            <div class="bg-[#475569] text-white px-4 py-2 text-[13px] font-semibold flex items-center justify-between">
+              <span>Pending Updates - Status Breakdown</span>
+              <span class="text-[11px] bg-white/20 px-2 py-0.5 rounded-full">Status</span>
+            </div>
+            <div class="p-3.5 h-56">
+              <canvas id="propKaizenStatusChart"></canvas>
+            </div>
+          </div>
         </div>
 
         <div class="ent-card p-3.5 flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 text-[13px]">
@@ -2531,8 +2583,22 @@
         document.getElementById('stat-advance-certified').innerText = (a.certified ?? 0).toLocaleString();
         document.getElementById('stat-advance-sub').innerText = `${(a.certified ?? 0).toLocaleString()} / ${(a.total_eligible ?? 0).toLocaleString()} (${a.percentage ?? 0}%)`;
 
-        const savingsL = ((statsData.total_cost_savings_inr || 0) / 100000).toFixed(1);
-        document.getElementById('stat-total-savings').innerText = `₹${savingsL} L`;
+        const rawSavings = Number(statsData.total_cost_savings_inr || 0);
+        const savingsEl = document.getElementById('stat-total-savings');
+        if (savingsEl) {
+          let formatted = '₹0';
+          if (rawSavings >= 1e7) {
+            formatted = `₹${(rawSavings / 1e7).toLocaleString('en-IN', { maximumFractionDigits: 1 })} Cr`;
+          } else if (rawSavings >= 1e5) {
+            formatted = `₹${(rawSavings / 1e5).toLocaleString('en-IN', { maximumFractionDigits: 1 })} L`;
+          } else if (rawSavings >= 1e3) {
+            formatted = `₹${(rawSavings / 1e3).toLocaleString('en-IN', { maximumFractionDigits: 1 })} K`;
+          } else if (rawSavings > 0) {
+            formatted = `₹${rawSavings.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+          }
+          savingsEl.innerText = formatted;
+          savingsEl.title = `₹${rawSavings.toLocaleString('en-IN')}`;
+        }
         document.getElementById('stat-approved-kaizens').innerText = statsData.total_kaizens_approved || 0;
 
         const graphsContainer = document.getElementById('dashboard-graphs-container');
@@ -3246,7 +3312,160 @@
       });
     }
 
+    let propKaizenCharts = { monthly: null, awaiting: null, points: null, status: null };
+
+    async function loadProposalsKaizenCharts(selectedDept) {
+      try {
+        const empNo = currentUser ? currentUser.emp_no : '';
+        const deptArg = selectedDept || (document.getElementById('proposals-chart-dept-filter')?.value || 'ALL');
+        const params = new URLSearchParams();
+        if (empNo) params.set('emp_no', empNo);
+        if (deptArg) params.set('dept', deptArg);
+
+        const res = await fetch(`/api/proposals/kaizen_analytics?${params.toString()}`);
+        const data = await res.json();
+
+        const badge = document.getElementById('proposals-chart-dept-badge');
+        const deptSel = document.getElementById('proposals-chart-dept-filter');
+        if (data.is_admin) {
+          if (badge) badge.classList.add('hidden');
+          if (deptSel) {
+            deptSel.classList.remove('hidden');
+            const prev = selectedDept || deptSel.value || 'ALL';
+            deptSel.innerHTML = '<option value="ALL">All Departments</option>' +
+              (data.departments || []).map(d => `<option value="${escapeKaizenHtml(d)}">${escapeKaizenHtml(d)}</option>`).join('');
+            deptSel.value = (data.departments || []).includes(prev) ? prev : 'ALL';
+          }
+        } else {
+          if (deptSel) deptSel.classList.add('hidden');
+          if (badge) {
+            badge.classList.remove('hidden');
+            badge.innerText = data.viewer_department || 'My Department';
+          }
+        }
+
+        const t1 = document.getElementById('prop-chart-total-1');
+        if (t1) t1.innerText = `${data.total_records || 0} total`;
+        const awaitSum = (data.awaiting_approval?.counts || []).reduce((a, b) => a + b, 0);
+        const t2 = document.getElementById('prop-chart-total-2');
+        if (t2) t2.innerText = `${awaitSum} pending`;
+
+        // 1. Monthly Trend (Area Line)
+        const ctxM = document.getElementById('propKaizenMonthlyChart')?.getContext('2d');
+        if (ctxM) {
+          if (propKaizenCharts.monthly) propKaizenCharts.monthly.destroy();
+          propKaizenCharts.monthly = new Chart(ctxM, {
+            type: 'line',
+            data: {
+              labels: data.monthly_trend?.labels || [],
+              datasets: [{
+                label: 'Suggestions',
+                data: data.monthly_trend?.counts || [],
+                borderColor: '#2563EB',
+                backgroundColor: 'rgba(37, 99, 235, 0.14)',
+                borderWidth: 2.5,
+                tension: 0.38,
+                fill: true,
+                pointRadius: 3.5,
+                pointBackgroundColor: '#2563EB'
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: {
+                y: { beginAtZero: true, ticks: { precision: 0, font: { size: 11 } } },
+                x: { ticks: { font: { size: 10 }, maxRotation: 30 } }
+              }
+            }
+          });
+        }
+
+        // 2. Awaiting Approval - Breakdown
+        const ctxA = document.getElementById('propKaizenAwaitingChart')?.getContext('2d');
+        if (ctxA) {
+          if (propKaizenCharts.awaiting) propKaizenCharts.awaiting.destroy();
+          propKaizenCharts.awaiting = new Chart(ctxA, {
+            type: 'bar',
+            data: {
+              labels: data.awaiting_approval?.labels || ['Unchecked', 'Unapproved', 'Other'],
+              datasets: [{
+                label: 'Count',
+                data: data.awaiting_approval?.counts || [0, 0, 0],
+                backgroundColor: ['#D97706', '#DC2626', '#94A3B8'],
+                borderRadius: 6
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: {
+                y: { beginAtZero: true, ticks: { precision: 0, font: { size: 11 } } },
+                x: { ticks: { font: { size: 11 } } }
+              }
+            }
+          });
+        }
+
+        // 3. High Value - Top Points
+        const ctxP = document.getElementById('propKaizenPointsChart')?.getContext('2d');
+        if (ctxP) {
+          if (propKaizenCharts.points) propKaizenCharts.points.destroy();
+          propKaizenCharts.points = new Chart(ctxP, {
+            type: 'bar',
+            data: {
+              labels: data.top_points?.labels || [],
+              datasets: [{
+                label: 'Points',
+                data: data.top_points?.points || [],
+                backgroundColor: '#65A30D',
+                borderRadius: 5
+              }]
+            },
+            options: {
+              indexAxis: 'y',
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: {
+                x: { beginAtZero: true, ticks: { precision: 0, font: { size: 11 } } },
+                y: { ticks: { font: { size: 10 } } }
+              }
+            }
+          });
+        }
+
+        // 4. Pending Updates - Status Breakdown (Pie)
+        const ctxS = document.getElementById('propKaizenStatusChart')?.getContext('2d');
+        if (ctxS) {
+          if (propKaizenCharts.status) propKaizenCharts.status.destroy();
+          propKaizenCharts.status = new Chart(ctxS, {
+            type: 'pie',
+            data: {
+              labels: data.status_breakdown?.labels || [],
+              datasets: [{
+                data: data.status_breakdown?.counts || [],
+                backgroundColor: ['#3B82F6', '#6366F1', '#EC4899', '#F59E0B', '#10B981', '#64748B', '#8B5CF6', '#14B8A6'],
+                borderWidth: 1.5,
+                borderColor: '#FFFFFF'
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: { position: 'bottom', labels: { boxWidth: 11, font: { size: 10 } } }
+              }
+            }
+          });
+        }
+      } catch (e) { console.error('Proposals Kaizen analytics error:', e); }
+    }
+
     async function loadDepartmentNominations() {
+      loadProposalsKaizenCharts();
       try {
         const sup = currentUser ? currentUser.emp_no : '';
         const res = await fetch(`/api/department_nominations${sup ? '?supervisor=' + sup : ''}`);

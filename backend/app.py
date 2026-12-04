@@ -2199,6 +2199,140 @@ def get_kaizens():
     conn.close()
     return jsonify(kaizens)
 
+
+@app.route('/api/proposals/kaizen_analytics')
+def get_proposals_kaizen_analytics():
+    """
+    Department-scoped Kaizen/Suggestion analytics for the Proposals tab:
+    - TPS Coordinator & TPS Trainer: all departments (with optional ?dept= filter)
+    - Regular employees / supervisors: scoped to their own department
+    """
+    from datetime import datetime as _dt
+    conn = get_db()
+    ensure_app_schema(conn)
+    cursor = conn.cursor()
+
+    emp_no_arg = (request.args.get('emp_no') or request.args.get('supervisor') or '').strip()
+    dept_filter = (request.args.get('dept') or 'ALL').strip()
+
+    is_admin = False
+    viewer_dept = ''
+    viewer_dept_code = ''
+    if emp_no_arg:
+        user_row = cursor.execute(
+            'SELECT emp_no, hierarchy_role, working_area, dept_code FROM employees WHERE UPPER(emp_no) = ?',
+            (emp_no_arg.upper(),)
+        ).fetchone()
+        if user_row:
+            u = dict(user_row)
+            is_admin = is_tps_admin_user(u.get('hierarchy_role'), u.get('emp_no'))
+            viewer_dept = (u.get('working_area') or '').strip()
+            viewer_dept_code = (u.get('dept_code') or '').strip()
+        else:
+            is_admin = is_tps_admin_user(None, emp_no_arg)
+
+    all_rows = [dict(r) for r in cursor.execute('SELECT * FROM kaizen_requests').fetchall()]
+    conn.close()
+
+    all_depts = sorted({
+        (r.get('department_name') or r.get('line') or '').strip()
+        for r in all_rows
+        if (r.get('department_name') or r.get('line') or '').strip()
+    })
+
+    if is_admin:
+        if dept_filter and dept_filter.upper() != 'ALL':
+            scoped = [
+                r for r in all_rows
+                if (r.get('department_name') or r.get('line') or '').strip().upper() == dept_filter.upper()
+            ]
+        else:
+            scoped = all_rows
+    else:
+        vd_up = viewer_dept.upper()
+        vc_up = viewer_dept_code.upper()
+        scoped = [
+            r for r in all_rows
+            if (vd_up and (r.get('department_name') or r.get('line') or '').strip().upper() == vd_up)
+            or (vc_up and (r.get('department_no') or '').strip().upper() == vc_up)
+        ]
+
+    # 1. Monthly Trend
+    def _month_sort_key(label):
+        s = (label or '').strip()
+        for fmt in ('%b %Y', '%B %Y', '%b-%Y', '%Y-%m', '%m/%Y'):
+            try:
+                return _dt.strptime(s, fmt)
+            except ValueError:
+                pass
+        return _dt(9999, 12, 31)
+
+    month_counts = {}
+    for r in scoped:
+        m = (r.get('month_year') or '').strip()
+        if not m:
+            continue
+        month_counts[m] = month_counts.get(m, 0) + 1
+    sorted_months = sorted(month_counts.keys(), key=_month_sort_key)
+
+    # 2. Awaiting Approval Breakdown
+    approved_set = {'PAID', 'APPROVED', 'IMPLEMENTED', 'CLOSED', 'COMPLETED', 'ACCEPTED'}
+    unchecked_set = {'DRAFT', 'RGSTD', 'REGISTERED', 'SUBMITTED', 'NEW', 'OPEN', 'PENDING'}
+    unapproved_set = {'UNAPPROVED', 'REJECTED', 'RETURNED', 'EVAL_DRAFT'}
+    awaiting_counts = {'Unchecked': 0, 'Unapproved': 0, 'Other': 0}
+    for r in scoped:
+        st = (r.get('status') or 'SUBMITTED').strip().upper()
+        if st in approved_set:
+            continue
+        if st in unchecked_set:
+            awaiting_counts['Unchecked'] += 1
+        elif st in unapproved_set:
+            awaiting_counts['Unapproved'] += 1
+        else:
+            awaiting_counts['Other'] += 1
+
+    # 3. High Value - Top Points
+    pts_rows = sorted(
+        [r for r in scoped if int(r.get('points') or 0) > 0],
+        key=lambda x: int(x.get('points') or 0),
+        reverse=True
+    )[:8]
+    top_points_labels = [
+        f"{(r.get('emp_name') or r.get('emp_no') or 'Associate')[:16]} ({r.get('control_no') or ''})"
+        for r in pts_rows
+    ]
+    top_points_vals = [int(r.get('points') or 0) for r in pts_rows]
+
+    # 4. Status Breakdown
+    status_counts = {}
+    for r in scoped:
+        st = (r.get('status') or 'SUBMITTED').strip().upper()
+        status_counts[st] = status_counts.get(st, 0) + 1
+    sorted_statuses = sorted(status_counts.items(), key=lambda kv: kv[1], reverse=True)
+
+    return jsonify({
+        "is_admin": is_admin,
+        "viewer_department": "All Departments" if is_admin and dept_filter.upper() == 'ALL' else (dept_filter if is_admin else (viewer_dept or 'My Department')),
+        "departments": all_depts if is_admin else ([viewer_dept] if viewer_dept else []),
+        "total_records": len(scoped),
+        "monthly_trend": {
+            "labels": sorted_months,
+            "counts": [month_counts[m] for m in sorted_months]
+        },
+        "awaiting_approval": {
+            "labels": ["Unchecked", "Unapproved", "Other"],
+            "counts": [awaiting_counts["Unchecked"], awaiting_counts["Unapproved"], awaiting_counts["Other"]]
+        },
+        "top_points": {
+            "labels": top_points_labels,
+            "points": top_points_vals
+        },
+        "status_breakdown": {
+            "labels": [k for k, _ in sorted_statuses],
+            "counts": [v for _, v in sorted_statuses]
+        }
+    })
+
 # ==========================================
 # TRAINING ATTENDANCE ENDPOINTS (Mark & Track)
 # ==========================================
