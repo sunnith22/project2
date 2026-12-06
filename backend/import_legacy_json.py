@@ -32,6 +32,15 @@ def _norm(s):
     return re.sub(r'[^a-z0-9 ]', ' ', (s or '').lower()).split()
 
 
+NAME_EMP_NO_ALIASES = {
+    'nishanth': '50080',
+    'sadesh kr': '25057',
+    'arihant bk': '25152',
+    'kannan r': '25335',
+    'kalyan': '25509',
+}
+
+
 def _first_match(q_first, e_first):
     if q_first == e_first:
         return True
@@ -47,6 +56,11 @@ def _match_employee(employees, raw_name, dept_hint='', allowed_roles=None):
     q_tokens = _norm(raw_name)
     if not q_tokens:
         return None
+    alias_emp_no = NAME_EMP_NO_ALIASES.get(' '.join(q_tokens))
+    if alias_emp_no:
+        for e in employees:
+            if str(e.get('emp_no') or '').strip() == alias_emp_no:
+                return e
     q_joined = ''.join(q_tokens)
     q_first = q_tokens[0]
     q_rest_joined = ''.join(q_tokens[1:])
