@@ -31,7 +31,7 @@ except ImportError:
     from .emp_sync import fetch_json_from_api
 
 APPROVED_KAIZEN_STATUSES = {
-    'PAID', 'APPROVED', 'IMPLEMENTED', 'CLOSED', 'COMPLETED', 'ACCEPTED'
+    'APPVD', 'APPRVD', 'PAID', 'APPROVED', 'IMPLEMENTED', 'CLOSED', 'COMPLETED', 'ACCEPTED'
 }
 
 _TAG_RE = re.compile(r'<[^>]+>')

@@ -1174,6 +1174,47 @@ def get_employees():
     query += ' ORDER BY hierarchy_rank ASC, name ASC'
     rows = cursor.execute(query, params).fetchall()
     emps = [dict(r) for r in rows]
+
+    # Attach live Kaizen totals & Avg Kaizen Points (Total points / No. of Approved Kaizens)
+    kzn_rows = cursor.execute(
+        "SELECT emp_id, UPPER(COALESCE(emp_no, '')) AS emp_no, UPPER(COALESCE(status, '')) AS status, COALESCE(points, 0) AS points FROM kaizen_requests"
+    ).fetchall()
+    kzn_by_eid = {}
+    kzn_by_eno = {}
+    for kr in kzn_rows:
+        kd = dict(kr)
+        eid_k = kd.get('emp_id')
+        eno_k = (kd.get('emp_no') or '').strip().upper()
+        pts = int(kd.get('points') or 0)
+        is_app = kd.get('status') in APPROVED_KAIZEN_STATUSES
+        if eid_k:
+            cur = kzn_by_eid.setdefault(eid_k, [0, 0, 0])
+            cur[0] += 1
+            if is_app:
+                cur[1] += 1
+            cur[2] += pts
+        if eno_k:
+            for v in ({eno_k, eno_k.lstrip('0') or '0', eno_k.zfill(5)} if eno_k.isdigit() else {eno_k}):
+                cur = kzn_by_eno.setdefault(v, [0, 0, 0])
+                cur[0] += 1
+                if is_app:
+                    cur[1] += 1
+                cur[2] += pts
+
+    for e in emps:
+        eno = str(e.get('emp_no') or '').strip().upper()
+        agg = kzn_by_eid.get(e['id']) or kzn_by_eno.get(eno) or (kzn_by_eno.get(eno.zfill(5)) if eno.isdigit() else None)
+        if agg:
+            sub_c, app_c, tot_pts = agg
+            e['kaizens_submitted'] = sub_c
+            e['kaizens_approved'] = app_c
+            e['total_kaizen_points'] = tot_pts
+            e['avg_kaizen_points'] = round(tot_pts / app_c, 1) if app_c > 0 else 0.0
+        else:
+            app_c = int(e.get('kaizens_approved') or 0)
+            e['total_kaizen_points'] = 0
+            e['avg_kaizen_points'] = 0.0
+
     conn.close()
     return jsonify(emps)
 
@@ -1430,8 +1471,37 @@ def manage_step_evidence(emp_id):
     conn.close()
     return jsonify(evidence_list)
 
-@app.route('/api/komarigoto', methods=['POST'])
+@app.route('/api/komarigoto', methods=['GET', 'POST'])
 def add_komarigoto():
+    if request.method == 'GET':
+        supervisor = request.args.get('supervisor') or request.args.get('emp_no')
+        conn = get_db()
+        cursor = conn.cursor()
+        sql = """
+            SELECT k.*, e.name AS emp_name, e.emp_no AS emp_no, e.working_area AS working_area, e.hierarchy_role AS hierarchy_role
+            FROM komarigoto k
+            LEFT JOIN employees e ON k.emp_id = e.id
+            WHERE 1=1
+        """
+        params = []
+        if supervisor:
+            sup_clean = str(supervisor).strip()
+            user_row = cursor.execute(
+                "SELECT emp_no, hierarchy_role FROM employees WHERE UPPER(emp_no) = ?",
+                (sup_clean.upper(),)
+            ).fetchone()
+            u_role = (user_row['hierarchy_role'] if isinstance(user_row, dict) else user_row[1]) if user_row else None
+            if not is_tps_admin_user(u_role, sup_clean):
+                u_emp = user_row['emp_no'] if isinstance(user_row, dict) else (user_row[0] if user_row else sup_clean)
+                allowed = [u_emp] + get_subordinate_emp_nos(cursor, u_emp)
+                placeholders = ','.join(['?'] * len(allowed))
+                sql += f" AND e.emp_no IN ({placeholders})"
+                params.extend(allowed)
+        sql += " ORDER BY k.id DESC"
+        rows = [dict(r) for r in cursor.execute(sql, params).fetchall()]
+        conn.close()
+        return jsonify(rows)
+
     data = request.get_json(silent=True) or {}
     emp_id = data.get('emp_id')
     challenge = data.get('challenge')
@@ -2258,7 +2328,18 @@ def get_proposals_kaizen_analytics():
             is_admin = is_tps_admin_user(None, emp_no_arg)
 
     all_rows = [dict(r) for r in cursor.execute('SELECT * FROM kaizen_requests').fetchall()]
+    emp_rows = [dict(r) for r in cursor.execute('SELECT id, emp_no, name, hierarchy_role, reports_to_emp_no, boss_name, working_area FROM employees').fetchall()]
     conn.close()
+
+    emp_by_no = {}
+    for er in emp_rows:
+        eno = str(er.get('emp_no') or '').strip().upper()
+        if not eno:
+            continue
+        emp_by_no[eno] = er
+        if eno.isdigit():
+            emp_by_no.setdefault(eno.lstrip('0') or '0', er)
+            emp_by_no.setdefault(eno.zfill(5), er)
 
     all_depts = sorted({
         (r.get('department_name') or r.get('line') or '').strip()
@@ -2283,7 +2364,7 @@ def get_proposals_kaizen_analytics():
             or (vc_up and (r.get('department_no') or '').strip().upper() == vc_up)
         ]
 
-    # 1. Monthly Trend
+    # 1. Monthly Trend + Per-Month Click Details
     def _month_sort_key(label):
         s = (label or '').strip()
         for fmt in ('%b %Y', '%B %Y', '%b-%Y', '%Y-%m', '%m/%Y'):
@@ -2293,31 +2374,39 @@ def get_proposals_kaizen_analytics():
                 pass
         return _dt(9999, 12, 31)
 
+    approved_set = set(APPROVED_KAIZEN_STATUSES)
     month_counts = {}
+    month_details = {}
     for r in scoped:
         m = (r.get('month_year') or '').strip()
         if not m:
             continue
         month_counts[m] = month_counts.get(m, 0) + 1
+        md = month_details.setdefault(m, {"total": 0, "approved": 0, "total_points": 0, "items": []})
+        md["total"] += 1
+        st_up = (r.get('status') or 'SUBMITTED').strip().upper()
+        if st_up in approved_set:
+            md["approved"] += 1
+        pts_val = int(r.get('points') or 0)
+        md["total_points"] += pts_val
+        md["items"].append({
+            "control_no": r.get('control_no') or '-',
+            "emp_no": r.get('emp_no') or '',
+            "emp_name": r.get('emp_name') or 'Associate',
+            "department": (r.get('department_name') or r.get('line') or 'GD').strip(),
+            "work_name": r.get('work_name') or '-',
+            "points": pts_val,
+            "total_cost": float(r.get('total_cost') or 0),
+            "status": st_up
+        })
+
+    for m, md in month_details.items():
+        md["items"].sort(key=lambda x: x["points"], reverse=True)
+        md["items"] = md["items"][:50]
+
     sorted_months = sorted(month_counts.keys(), key=_month_sort_key)
 
-    # 2. Awaiting Approval Breakdown
-    approved_set = {'PAID', 'APPROVED', 'IMPLEMENTED', 'CLOSED', 'COMPLETED', 'ACCEPTED'}
-    unchecked_set = {'DRAFT', 'RGSTD', 'REGISTERED', 'SUBMITTED', 'NEW', 'OPEN', 'PENDING'}
-    unapproved_set = {'UNAPPROVED', 'REJECTED', 'RETURNED', 'EVAL_DRAFT'}
-    awaiting_counts = {'Unchecked': 0, 'Unapproved': 0, 'Other': 0}
-    for r in scoped:
-        st = (r.get('status') or 'SUBMITTED').strip().upper()
-        if st in approved_set:
-            continue
-        if st in unchecked_set:
-            awaiting_counts['Unchecked'] += 1
-        elif st in unapproved_set:
-            awaiting_counts['Unapproved'] += 1
-        else:
-            awaiting_counts['Other'] += 1
-
-    # 3. High Value - Top Points
+    # 2. High Value - Top Points
     pts_rows = sorted(
         [r for r in scoped if int(r.get('points') or 0) > 0],
         key=lambda x: int(x.get('points') or 0),
@@ -2329,12 +2418,47 @@ def get_proposals_kaizen_analytics():
     ]
     top_points_vals = [int(r.get('points') or 0) for r in pts_rows]
 
-    # 4. Status Breakdown
-    status_counts = {}
+    # 3. Department-Wise Kaizens & Department Scores
+    dept_agg = {}
+    tl_agg = {}
     for r in scoped:
-        st = (r.get('status') or 'SUBMITTED').strip().upper()
-        status_counts[st] = status_counts.get(st, 0) + 1
-    sorted_statuses = sorted(status_counts.items(), key=lambda kv: kv[1], reverse=True)
+        dname = (r.get('department_name') or r.get('line') or 'GD').strip() or 'GD'
+        st_up = (r.get('status') or 'SUBMITTED').strip().upper()
+        is_app = st_up in approved_set
+        pts_val = int(r.get('points') or 0)
+
+        da = dept_agg.setdefault(dname, {"proposed": 0, "approved": 0, "points": 0})
+        da["proposed"] += 1
+        if is_app:
+            da["approved"] += 1
+        da["points"] += pts_val
+
+        # Resolve TL for TL-wise Kaizen graph
+        eno = str(r.get('emp_no') or '').strip().upper()
+        emp_obj = emp_by_no.get(eno) or (emp_by_no.get(eno.zfill(5)) if eno.isdigit() else None)
+        tl_name = None
+        if emp_obj:
+            if emp_obj.get('hierarchy_role') == 'TL':
+                tl_name = emp_obj.get('name')
+            else:
+                boss_no = str(emp_obj.get('reports_to_emp_no') or '').strip().upper()
+                boss_obj = emp_by_no.get(boss_no) or (emp_by_no.get(boss_no.zfill(5)) if boss_no.isdigit() else None)
+                if boss_obj and boss_obj.get('hierarchy_role') == 'TL':
+                    tl_name = boss_obj.get('name')
+                elif boss_obj and boss_obj.get('name'):
+                    tl_name = boss_obj.get('name')
+                elif emp_obj.get('boss_name'):
+                    tl_name = str(emp_obj.get('boss_name')).split('(')[0].strip()
+        if tl_name:
+            ta = tl_agg.setdefault(tl_name, {"proposed": 0, "approved": 0, "points": 0})
+            ta["proposed"] += 1
+            if is_app:
+                ta["approved"] += 1
+            ta["points"] += pts_val
+
+    sorted_depts = sorted(dept_agg.items(), key=lambda kv: kv[1]["proposed"], reverse=True)[:12]
+    sorted_dept_scores = sorted(dept_agg.items(), key=lambda kv: kv[1]["points"], reverse=True)[:12]
+    sorted_tls = sorted(tl_agg.items(), key=lambda kv: kv[1]["proposed"], reverse=True)[:12]
 
     return jsonify({
         "is_admin": is_admin,
@@ -2345,17 +2469,25 @@ def get_proposals_kaizen_analytics():
             "labels": sorted_months,
             "counts": [month_counts[m] for m in sorted_months]
         },
-        "awaiting_approval": {
-            "labels": ["Unchecked", "Unapproved", "Other"],
-            "counts": [awaiting_counts["Unchecked"], awaiting_counts["Unapproved"], awaiting_counts["Other"]]
-        },
+        "monthly_details": month_details,
         "top_points": {
             "labels": top_points_labels,
             "points": top_points_vals
         },
-        "status_breakdown": {
-            "labels": [k for k, _ in sorted_statuses],
-            "counts": [v for _, v in sorted_statuses]
+        "dept_breakdown": {
+            "labels": [k for k, _ in sorted_depts],
+            "proposed": [v["proposed"] for _, v in sorted_depts],
+            "approved": [v["approved"] for _, v in sorted_depts]
+        },
+        "tl_breakdown": {
+            "labels": [k for k, _ in sorted_tls],
+            "proposed": [v["proposed"] for _, v in sorted_tls],
+            "approved": [v["approved"] for _, v in sorted_tls]
+        },
+        "dept_scores": {
+            "labels": [k for k, _ in sorted_dept_scores],
+            "total_points": [v["points"] for _, v in sorted_dept_scores],
+            "avg_points": [round(v["points"] / v["approved"], 1) if v["approved"] > 0 else 0.0 for _, v in sorted_dept_scores]
         }
     })
 
@@ -2692,12 +2824,41 @@ def manage_department_nominations():
 
 @app.route('/api/promotion_readiness/<int:emp_id>')
 def check_promotion_readiness(emp_id):
+    import math
     conn = get_db()
     cursor = conn.cursor()
     emp = cursor.execute('SELECT * FROM employees WHERE id = ?', (emp_id,)).fetchone()
     if not emp:
         conn.close()
         return jsonify({"error": "Not found"}), 404
+    emp = dict(emp)
+
+    # Sync Kaizen metrics directly from kaizen_requests (supports APPVD & 50% of proposed rule)
+    eno = str(emp.get('emp_no') or '').strip().upper()
+    eno_variants = sorted({eno, eno.lstrip('0') or '0', eno.zfill(5)} if eno.isdigit() else {eno})
+    ph = ','.join(['?'] * len(eno_variants))
+    emp_kaizens = [
+        dict(r) for r in cursor.execute(
+            f"SELECT status, COALESCE(points, 0) AS points FROM kaizen_requests WHERE emp_id = ? OR UPPER(COALESCE(emp_no, '')) IN ({ph})",
+            [emp_id] + eno_variants
+        ).fetchall()
+    ]
+    if emp_kaizens:
+        proposed_count = len(emp_kaizens)
+        appvd_count = sum(1 for k in emp_kaizens if str(k.get('status') or '').strip().upper() in APPROVED_KAIZEN_STATUSES)
+    else:
+        proposed_count = int(emp.get('kaizens_submitted') or 0)
+        appvd_count = int(emp.get('kaizens_approved') or 0)
+
+    req_kaizens = math.ceil(proposed_count * 0.5) if proposed_count > 0 else 1
+    met_kaizens = (proposed_count > 0 and appvd_count >= req_kaizens)
+    pct_appvd = round((appvd_count / proposed_count) * 100, 1) if proposed_count > 0 else 0.0
+    kaizen_gap_entry = {
+        "item": "Approved Shop-Floor Kaizens (50% of Proposed)",
+        "required": f">= {req_kaizens} APPVD (50% of {proposed_count})" if proposed_count > 0 else "Propose Kaizens & >= 50% APPVD",
+        "actual": f"{appvd_count} / {proposed_count} APPVD ({pct_appvd}%)",
+        "met": met_kaizens
+    }
 
     target_level = emp['target_level']
     gaps = []
@@ -2724,10 +2885,7 @@ def check_promotion_readiness(emp_id):
         else:
             gaps.append({"item": "Board Presentation to MGR & VP", "required": "Completed", "actual": "Completed", "met": True})
 
-        if emp['kaizens_approved'] < 2:
-            gaps.append({"item": "Approved Shop-Floor Kaizens", "required": ">= 2 Kaizens", "actual": f"{emp['kaizens_approved']} Kaizens", "met": False})
-        else:
-            gaps.append({"item": "Approved Shop-Floor Kaizens", "required": ">= 2 Kaizens", "actual": f"{emp['kaizens_approved']} Kaizens", "met": True})
+        gaps.append(kaizen_gap_entry)
 
     elif target_level == 3: # Champion / Adv Practitioner
         if emp['practitioner_certified'] == 0:
@@ -2750,10 +2908,7 @@ def check_promotion_readiness(emp_id):
         else:
             gaps.append({"item": "Master Trainer Evaluation", "required": ">= 80%", "actual": f"{emp['champion_eval']}%", "met": True})
 
-        if emp['kaizens_approved'] < 5:
-            gaps.append({"item": "Approved Shop-Floor Kaizens", "required": ">= 5 Kaizens", "actual": f"{emp['kaizens_approved']} Kaizens", "met": False})
-        else:
-            gaps.append({"item": "Approved Shop-Floor Kaizens", "required": ">= 5 Kaizens", "actual": f"{emp['kaizens_approved']} Kaizens", "met": True})
+        gaps.append(kaizen_gap_entry)
 
     unmet_count = sum(1 for g in gaps if not g['met'])
     if unmet_count == 0:
