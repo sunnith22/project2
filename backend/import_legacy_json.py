@@ -34,38 +34,54 @@ def _norm(s):
 
 def _match_employee(employees, raw_name, dept_hint=''):
     """Matches a legacy name (with optional department hint) to an employee row."""
+
     q_tokens = _norm(raw_name)
     if not q_tokens:
         return None
-    q_joined = ''.join(q_tokens)
+
     q_first = q_tokens[0]
     dept_tokens = set(_norm(dept_hint))
 
     scored = []
+
     for e in employees:
         e_tokens = _norm(e['name'])
         if not e_tokens:
             continue
-        e_joined = ''.join(e_tokens)
 
         score = 0
-        if e_joined == q_joined:
+
+        # Exact match
+        if e_tokens == q_tokens:
             score = 100
-        elif e_tokens == q_tokens:
-            score = 95
-        elif len(q_tokens) >= 2 and e_tokens[0] == q_first and all(t in e_tokens or any(et.startswith(t) for et in e_tokens[1:]) for t in q_tokens[1:]):
-            score = 85
-        elif len(q_tokens) == 1 and e_tokens[0] == q_first:
+
+        # Strong fuzzy match on first name
+        elif (
+            len(q_first) >= 4 and
+            (
+                q_first.startswith(e_tokens[0][:4]) or
+                e_tokens[0].startswith(q_first[:4])
+            )
+        ):
+            score = 80
+
+        # Partial token match
+        elif any(
+            q_first in et or et in q_first
+            for et in e_tokens
+            if len(et) >= 4
+        ):
             score = 70
-        elif len(q_tokens) == 1 and q_first in e_tokens:
-            score = 55
-        elif q_first == e_tokens[0] and len(q_first) >= 4:
-            score = 45
+
+        # General token overlap
+        else:
+            overlap = len(set(q_tokens) & set(e_tokens))
+            if overlap:
+                score = overlap * 20
 
         if score == 0:
             continue
 
-        # Department disambiguation bonus
         area_tokens = set(_norm(e.get('working_area') or ''))
         if dept_tokens and (dept_tokens & area_tokens):
             score += 10
@@ -74,9 +90,14 @@ def _match_employee(employees, raw_name, dept_hint=''):
 
     if not scored:
         return None
-    scored.sort(key=lambda x: x[0], reverse=True)
-    return scored[0][1]
 
+    scored.sort(key=lambda x: x[0], reverse=True)
+
+    if scored[0][0] < 50:
+        return None
+
+    return scored[0][1]
+    
 
 def _ensure_batch(cursor, batch_code, batch_name, category, level_name, start_date, end_date, status='Completed'):
     row = cursor.execute("SELECT id FROM training_batches WHERE batch_code = ?", (batch_code,)).fetchone()
@@ -239,9 +260,18 @@ def import_legacy(basics_path=DEFAULT_BASICS, advance_path=DEFAULT_ADVANCE):
     for b in batches:
         bid = b['id'] if isinstance(b, dict) else b[0]
         bcode = b['batch_code'] if isinstance(b, dict) else b[1]
-        cnt_row = cursor.execute("SELECT COUNT(*) FROM batch_enrollments WHERE batch_code = ?", (bcode,)).fetchone()
-        cnt = cnt_row[0] if not isinstance(cnt_row, dict) else list(cnt_row.values())[0]
-        cursor.execute("UPDATE training_batches SET enrolled_count = ? WHERE id = ?", (cnt, bid))
+        cnt_row = cursor.execute("SELECT COUNT(*) FROM batch_enrollments WHERE batch_code = ?",(bcode,)).fetchone()
+        if not cnt_row:
+            cnt = 0
+        else:
+            cnt = (cnt_row[0]
+                   if not isinstance(cnt_row, dict)
+                   else list(cnt_row.values())[0]
+                   )
+            cursor.execute(
+                "UPDATE training_batches SET enrolled_count = ? WHERE id = ?",
+                (cnt, bid)
+                )
 
     conn.commit()
     conn.close()

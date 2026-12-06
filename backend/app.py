@@ -283,7 +283,7 @@ def get_hierarchy_roles():
 # Authentication & Hierarchy Sign-In
 @app.route('/api/login', methods=['POST'])
 def api_login():
-    data = request.json or {}
+    data = request.get_json(silent=True) or {}
     raw_input = str(data.get('emp_no', '')).strip()
     password = str(data.get('password', '')).strip()
 
@@ -416,7 +416,7 @@ def api_import_employees():
     """
     Directly imports employee records from JSON payload (e.g. copied from Postman or uploaded .json).
     """
-    payload = request.json
+    payload = request.get_json(silent=True) or {}
     if payload is None:
         return jsonify({"success": False, "error": "Request body must be valid JSON"}), 400
 
@@ -453,7 +453,7 @@ def api_sync_status():
     ensure_sync_columns(conn)
     cursor = conn.cursor()
 
-    def _scalar(row, default=0):
+    def _scalar(row, default=None):
         if not row:
             return default
         return list(row.values())[0] if isinstance(row, dict) else row[0]
@@ -1224,7 +1224,7 @@ def get_employee(emp_id):
 
 @app.route('/api/employees/<int:emp_id>/journey_update', methods=['POST'])
 def update_journey(emp_id):
-    data = request.json or {}
+    data = request.get_json(silent=True) or {}
     field = data.get('field')
     val = data.get('value')
 
@@ -1243,17 +1243,22 @@ def update_journey(emp_id):
 
     # Auto logic check: If presentation_mgr and presentation_vp are completed, award practitioner cert
     emp = cursor.execute('SELECT * FROM employees WHERE id = ?', (emp_id,)).fetchone()
-    if emp['presentation_mgr'] == 2 and emp['presentation_vp'] == 2 and emp['practitioner_certified'] == 0:
+    if  emp and emp['presentation_mgr'] == 2 and emp['presentation_vp'] == 2 and emp['practitioner_certified'] == 0:
         cursor.execute('UPDATE employees SET practitioner_certified = 1, current_level = 2, target_level = 3 WHERE id = ?', (emp_id,))
         cert_no = f"TIEI/TPS/2026/{str(emp_id).zfill(3)}"
         cursor.execute('''
             INSERT OR IGNORE INTO certifications (cert_no, emp_id, emp_name, level_name, issue_date, signatory, status)
             VALUES (?, ?, ?, 'Level 2 - TPS Practitioner', date('now'), 'Antony John Sudhakar P (VP)', 'Active')
-        ''', (cert_no, emp_id, emp['name']))
+        ''', (cert_no, emp_id, emp['name'] if emp else 'Unknown'))
 
     conn.commit()
-    updated_emp = cursor.execute('SELECT * FROM employees WHERE id = ?', (emp_id,)).fetchone()
-    conn.close()
+    updated_emp = cursor.execute(
+    'SELECT * FROM employees WHERE id = ?',
+    (emp_id,)
+    ).fetchone()
+    
+    if not updated_emp:
+        return jsonify({"error": "Employee not found"}), 404
     return jsonify(dict(updated_emp))
 
 @app.route('/api/profile/avatar', methods=['POST', 'DELETE'])
@@ -1272,7 +1277,7 @@ def manage_employee_avatar(emp_identifier=None):
     identifier = emp_identifier or emp_no_arg or emp_id_arg
 
     if not identifier and request.is_json:
-        data = request.json or {}
+        data = request.get_json(silent=True) or {}
         identifier = data.get('emp_no') or data.get('emp_id')
 
     if not identifier:
@@ -1382,7 +1387,7 @@ def manage_step_evidence(emp_id):
 
     if request.method == 'POST':
         if request.is_json:
-            data = request.json or {}
+            data = request.get_json(silent=True) or {}
             step_num = int(data.get('step_num', 1))
             step_title = data.get('step_title', '')
             filename = data.get('filename', f'Evidence_Step_{step_num}.pdf')
@@ -1415,6 +1420,9 @@ def manage_step_evidence(emp_id):
 
         row = cursor.execute('SELECT * FROM step_evidence WHERE id = last_insert_rowid()').fetchone()
         conn.close()
+        if not row:
+            return jsonify({"error": "Evidence record not found"}), 404
+
         return jsonify(dict(row))
 
     rows = cursor.execute('SELECT * FROM step_evidence WHERE emp_id = ? ORDER BY step_num ASC, id DESC', (emp_id,)).fetchall()
@@ -1424,7 +1432,7 @@ def manage_step_evidence(emp_id):
 
 @app.route('/api/komarigoto', methods=['POST'])
 def add_komarigoto():
-    data = request.json
+    data = request.get_json(silent=True) or {}
     emp_id = data.get('emp_id')
     challenge = data.get('challenge')
     category = data.get('category', 'P')
@@ -1437,6 +1445,7 @@ def add_komarigoto():
     feasibility = data.get('feasibility', 'Feasible')
     unfeasible_reason = data.get('unfeasible_reason', '')
     status = data.get('status', 'Identified')
+   
 
     conn = get_db()
     cursor = conn.cursor()
@@ -1490,7 +1499,7 @@ def get_certifications():
 
 @app.route('/api/certifications/issue', methods=['POST'])
 def issue_certification():
-    data = request.json or {}
+    data = request.get_json(silent=True) or {}
     emp_id = data.get('emp_id')
     category = data.get('category')
     level_name = data.get('level_name')
@@ -1570,7 +1579,7 @@ def manage_training_batches():
     if request.method == 'POST':
         auth_role = request.headers.get('X-User-Role')
         auth_emp_no = request.headers.get('X-User-Emp-No')
-        data = request.json or {}
+        data = request.get_json(silent=True) or {}
         auth_role = auth_role or data.get('user_role')
         auth_emp_no = auth_emp_no or data.get('user_emp_no')
 
@@ -1612,9 +1621,17 @@ def manage_training_batches():
         raw_code = str(data.get('batch_code') or '').strip().upper()
         if not raw_code:
             prefix = 'TPS-BAS' if category == 'TPS Basics' else 'TPS-ADV'
-            cnt_row = cursor.execute('SELECT COUNT(*) FROM training_batches').fetchone()
-            seq = ((cnt_row[0] if not isinstance(cnt_row, dict) else list(cnt_row.values())[0]) or 0) + 1
-            raw_code = f"{prefix}-{start_date.replace('-', '')}-{str(seq).zfill(2)}"
+            cnt_row = cursor.execute(
+                'SELECT COUNT(*) FROM training_batches'
+                ).fetchone()
+            count_val = 0
+            if cnt_row:
+                count_val = (
+                    cnt_row[0]
+                    if not isinstance(cnt_row, dict)
+                    else list(cnt_row.values())[0]) or 0
+                seq = count_val + 1
+                raw_code = f"{prefix}-{start_date.replace('-', '')}-{str(seq).zfill(2)}"
 
         # Prevent duplicate batch_code
         existing_b = cursor.execute('SELECT id FROM training_batches WHERE UPPER(batch_code) = ?', (raw_code,)).fetchone()
@@ -1671,20 +1688,29 @@ def manage_training_batches():
         ))
         conn.commit()
 
-        created_batch = cursor.execute('SELECT * FROM training_batches WHERE batch_code = ?', (raw_code,)).fetchone()
-        batch_id = created_batch['id'] if isinstance(created_batch, dict) else created_batch[0]
+        created_batch = cursor.execute(
+            'SELECT * FROM training_batches WHERE batch_code = ?',(raw_code,)).fetchone()
+        if not created_batch:
+            conn.close()
+            return jsonify({"success": False,"error": "Failed to create batch"}), 500
+        batch_id = (
+            created_batch['id']
+            if isinstance(created_batch, dict)
+            else created_batch[0])
 
         session_dates = _expand_session_dates(start_date, end_date)
         time_label = f"{start_time} - {end_time}"
         topic_with_time = f"{session_topic} ({time_label})"
 
         for tr in valid_trainees:
+            if not tr:
+                continue
             cursor.execute('''
                 INSERT OR IGNORE INTO batch_enrollments (
                     batch_id, batch_code, emp_id, emp_no, emp_name, hierarchy_role,
                     working_area, category, completion_status, enrolled_by, enrolled_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Enrolled', ?, ?)
-            ''', (batch_id, raw_code, tr['id'], tr['emp_no'], tr['name'], tr['hierarchy_role'], tr['working_area'], category, resolved_admin_name, now_iso))
+            ''', (batch_id, raw_code, tr['id'], tr['emp_no'], tr['name'], tr.get['hierarchy_role'], tr.get['working_area'], category, resolved_admin_name, now_iso))
 
             for s_date in session_dates:
                 cursor.execute('''
@@ -1792,7 +1818,7 @@ def manage_batch_members(batch_identifier):
     if request.method == 'POST':
         auth_role = request.headers.get('X-User-Role')
         auth_emp_no = request.headers.get('X-User-Emp-No')
-        data = request.json or {}
+        data = request.get_json(silent=True) or {}
         auth_role = auth_role or data.get('user_role')
         auth_emp_no = auth_emp_no or data.get('user_emp_no')
         admin_name = data.get('enrolled_by') or 'TPS Coordinator'
@@ -1992,7 +2018,7 @@ def add_batch_session(batch_identifier):
     conn = get_db()
     ensure_app_schema(conn)
     cursor = conn.cursor()
-    data = request.json or {}
+    data = request.get_json(silent=True) or {}
     auth_role = request.headers.get('X-User-Role') or data.get('user_role')
     auth_emp_no = request.headers.get('X-User-Emp-No') or data.get('user_emp_no')
     admin_name = 'TPS Coordinator'
@@ -2050,7 +2076,7 @@ def certify_batch_members(batch_identifier):
     conn = get_db()
     ensure_app_schema(conn)
     cursor = conn.cursor()
-    data = request.json or {}
+    data = request.get_json(silent=True) or {}
     auth_role = request.headers.get('X-User-Role') or data.get('user_role')
     auth_emp_no = request.headers.get('X-User-Emp-No') or data.get('user_emp_no')
     signatory = data.get('signatory') or 'TPS Coordinator (TIEI)'
@@ -2346,7 +2372,7 @@ def manage_attendance():
         auth_role = request.headers.get('X-User-Role')
         auth_emp_no = request.headers.get('X-User-Emp-No')
         
-        data = request.json or {}
+        data = request.get_json(silent=True) or {}
         if isinstance(data, dict):
             auth_role = auth_role or data.get('user_role')
             auth_emp_no = auth_emp_no or data.get('user_emp_no')
@@ -2596,7 +2622,7 @@ def manage_department_nominations():
 
     if request.method == 'POST':
         # API integration endpoint to ingest proposal(s) from external department system
-        payload = request.json or {}
+        payload = request.get_json(silent=True) or {}
         records = payload if isinstance(payload, list) else (payload.get('proposals') or payload.get('data') or [payload])
         inserted = 0
         for data in records:
