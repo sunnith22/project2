@@ -86,13 +86,13 @@ def _ensure_batch(cursor, batch_code, batch_name, category, level_name, start_da
     now_iso = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     cursor.execute("""
         INSERT INTO training_batches (
-            batch_code, batch_name, category, level_name, module_name,
+            batch_code, batch_name, category, level_name,
             trainer_name, venue, start_date, end_date, start_time, end_time,
             capacity, enrolled_count, status, created_by, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '09:00', '17:00', 40, 0, ?, 'LEGACY_IMPORT', ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '09:00', '17:00', 40, 0, ?, 'LEGACY_IMPORT', ?)
     """, (
         batch_code, batch_name, category, level_name,
-        f"{category} Legacy Cohort", "DILIP R", "TIEI TPS Dojo",
+        "DILIP R", "TIEI TPS Dojo",
         start_date or '2024-11-01', end_date or start_date or '2024-11-01',
         status, now_iso
     ))
