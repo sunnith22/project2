@@ -1,0 +1,500 @@
+import os
+import json
+import time
+import math
+import random
+from datetime import datetime, timedelta
+from flask import Blueprint, current_app, render_template, jsonify, request
+import config
+from init_db import upgrade_and_seed_hierarchy, ensure_app_schema
+from emp_sync import (
+    sync_employees_data,
+    fetch_and_sync_from_api,
+    resolve_unknown_employee_from_api,
+    ensure_sync_columns
+)
+from kaizen_sync import (
+    sync_kaizens_data,
+    fetch_and_sync_kaizens_from_api,
+    APPROVED_KAIZEN_STATUSES
+)
+from core import (
+    BASE_DIR, UPLOAD_FOLDER, UPLOAD_AVATAR_FOLDER, get_db,
+    TPS_BASIC_ROLES, TPS_ADVANCE_ROLES, TPS_ELIGIBLE_ROLES,
+    ADMIN_ROLES, ADMIN_EMP_NOS, is_tps_admin_user,
+    is_emp_basic_certified, is_emp_advance_certified,
+    PLANT_MAP_ZONES, map_working_area_to_zone,
+    DEPT_GROUPS, map_working_area_to_dept_group,
+    get_subordinate_emp_nos, KVP_MASTER, HIERARCHY_CONFIG
+)
+
+employees_bp = Blueprint('employees_bp', __name__)
+
+@employees_bp.route('/api/employees')
+def get_employees():
+    supervisor = request.args.get('supervisor') or request.args.get('current_user')
+    include_self = request.args.get('include_self', 'true').lower() == 'true'
+    area = request.args.get('area')
+    search = request.args.get('search')
+    level = request.args.get('level')
+    role = request.args.get('role')
+    category = request.args.get('category')
+    eligible_only = request.args.get('eligible_only', 'false').lower() == 'true'
+
+    conn = get_db()
+    cursor = conn.cursor()
+
+    allowed_emp_nos = None
+    if supervisor:
+        sup_clean = str(supervisor).strip()
+        user_row = cursor.execute(
+            "SELECT emp_no, hierarchy_role FROM employees WHERE UPPER(emp_no) = ?",
+            (sup_clean.upper(),)
+        ).fetchone()
+        u_role = (user_row['hierarchy_role'] if isinstance(user_row, dict) else user_row[1]) if user_row else None
+        if not is_tps_admin_user(u_role, sup_clean):
+            sub_nos = get_subordinate_emp_nos(cursor, user_row['emp_no'] if user_row else sup_clean)
+            if include_self and (user_row['emp_no'] if user_row else sup_clean) not in sub_nos:
+                sub_nos.insert(0, user_row['emp_no'] if user_row else sup_clean)
+            allowed_emp_nos = sub_nos
+
+    query = 'SELECT * FROM employees WHERE 1=1'
+    params = []
+
+    if allowed_emp_nos is not None:
+        if not allowed_emp_nos:
+            conn.close()
+            return jsonify([])
+        placeholders = ','.join(['?'] * len(allowed_emp_nos))
+        query += f' AND emp_no IN ({placeholders})'
+        params.extend(allowed_emp_nos)
+
+    if area and area != 'ALL':
+        query += ' AND working_area = ?'
+        params.append(area)
+    if level and level != 'ALL':
+        query += ' AND current_level = ?'
+        params.append(int(level))
+    if role and role != 'ALL':
+        query += ' AND hierarchy_role = ?'
+        params.append(role)
+    if category == 'TPS Basics':
+        query += " AND hierarchy_role IN ('AE', 'TL')"
+    elif category == 'TPS Advance':
+        query += " AND hierarchy_role IN ('GL', 'AM', 'DM')"
+    elif eligible_only:
+        query += " AND hierarchy_role IN ('AE', 'TL', 'GL', 'AM', 'DM')"
+    if search:
+        query += ' AND (UPPER(name) LIKE ? OR UPPER(emp_no) LIKE ? OR UPPER(boss_name) LIKE ? OR UPPER(working_area) LIKE ?)'
+        sq = f'%{search.upper()}%'
+        params.extend([sq, sq, sq, sq])
+
+    query += ' ORDER BY hierarchy_rank ASC, name ASC'
+    rows = cursor.execute(query, params).fetchall()
+    emps = [dict(r) for r in rows]
+
+    # Attach live Kaizen totals & Avg Kaizen Points (Total points / No. of Approved Kaizens)
+    kzn_rows = cursor.execute(
+        "SELECT emp_id, UPPER(COALESCE(emp_no, '')) AS emp_no, UPPER(COALESCE(status, '')) AS status, COALESCE(points, 0) AS points FROM kaizen_requests"
+    ).fetchall()
+    kzn_by_eid = {}
+    kzn_by_eno = {}
+    for kr in kzn_rows:
+        kd = dict(kr)
+        eid_k = kd.get('emp_id')
+        eno_k = (kd.get('emp_no') or '').strip().upper()
+        pts = int(kd.get('points') or 0)
+        is_app = kd.get('status') in APPROVED_KAIZEN_STATUSES
+        if eid_k:
+            cur = kzn_by_eid.setdefault(eid_k, [0, 0, 0])
+            cur[0] += 1
+            if is_app:
+                cur[1] += 1
+            cur[2] += pts
+        if eno_k:
+            for v in ({eno_k, eno_k.lstrip('0') or '0', eno_k.zfill(5)} if eno_k.isdigit() else {eno_k}):
+                cur = kzn_by_eno.setdefault(v, [0, 0, 0])
+                cur[0] += 1
+                if is_app:
+                    cur[1] += 1
+                cur[2] += pts
+
+    for e in emps:
+        eno = str(e.get('emp_no') or '').strip().upper()
+        agg = kzn_by_eid.get(e['id']) or kzn_by_eno.get(eno) or (kzn_by_eno.get(eno.zfill(5)) if eno.isdigit() else None)
+        if agg:
+            sub_c, app_c, tot_pts = agg
+            e['kaizens_submitted'] = sub_c
+            e['kaizens_approved'] = app_c
+            e['total_kaizen_points'] = tot_pts
+            e['avg_kaizen_points'] = round(tot_pts / app_c, 1) if app_c > 0 else 0.0
+        else:
+            app_c = int(e.get('kaizens_approved') or 0)
+            e['total_kaizen_points'] = 0
+            e['avg_kaizen_points'] = 0.0
+
+    conn.close()
+    return jsonify(emps)
+
+@employees_bp.route('/api/employees/<int:emp_id>')
+def get_employee(emp_id):
+    conn = get_db()
+    cursor = conn.cursor()
+    emp = cursor.execute('SELECT * FROM employees WHERE id = ?', (emp_id,)).fetchone()
+    if not emp:
+        conn.close()
+        return jsonify({"error": "Not found"}), 404
+
+    emp_dict = dict(emp)
+
+    challenges = cursor.execute('SELECT * FROM komarigoto WHERE emp_id = ?', (emp_id,)).fetchall()
+    certs = cursor.execute('SELECT * FROM certifications WHERE emp_id = ?', (emp_id,)).fetchall()
+    kaizens = cursor.execute('SELECT * FROM kaizen_requests WHERE emp_id = ?', (emp_id,)).fetchall()
+
+    # Query step evidence if table exists
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS step_evidence (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            emp_id INTEGER,
+            step_num INTEGER,
+            step_title TEXT,
+            filename TEXT,
+            file_url TEXT,
+            file_size TEXT,
+            uploaded_at TEXT,
+            remarks TEXT,
+            FOREIGN KEY (emp_id) REFERENCES employees (id)
+        )
+    ''')
+    conn.commit()
+    evidence_rows = cursor.execute('SELECT * FROM step_evidence WHERE emp_id = ? ORDER BY step_num ASC, id DESC', (emp_id,)).fetchall()
+
+    # Subordinates count
+    sub_nos = get_subordinate_emp_nos(cursor, emp_dict['emp_no'])
+    emp_dict['subordinates_count'] = len(sub_nos)
+    emp_dict['subordinate_emp_nos'] = sub_nos
+
+    emp_dict['challenges'] = [dict(c) for c in challenges]
+    emp_dict['certifications'] = [dict(c) for c in certs]
+    emp_dict['kaizen_history'] = [dict(k) for k in kaizens]
+    emp_dict['evidence'] = [dict(ev) for ev in evidence_rows]
+    conn.close()
+    return jsonify(emp_dict)
+
+@employees_bp.route('/api/employees/<int:emp_id>/journey_update', methods=['POST'])
+def update_journey(emp_id):
+    data = request.get_json(silent=True) or {}
+    field = data.get('field')
+    val = data.get('value')
+
+    allowed_fields = [
+        'training_status', 'pre_test_score', 'post_test_score', 'assignment_status',
+        'presentation_mgr', 'presentation_vp', 'presentation_dmd',
+        'practitioner_certified', 'jishuken_1', 'jishuken_2',
+        'champion_eval', 'champion_certified', 'current_level', 'target_level'
+    ]
+    if field not in allowed_fields:
+        return jsonify({"error": "Invalid field"}), 400
+
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute(f'UPDATE employees SET {field} = ? WHERE id = ?', (val, emp_id))
+
+    # Auto logic check: If presentation_mgr and presentation_vp are completed, award practitioner cert
+    emp = cursor.execute('SELECT * FROM employees WHERE id = ?', (emp_id,)).fetchone()
+    if  emp and emp['presentation_mgr'] == 2 and emp['presentation_vp'] == 2 and emp['practitioner_certified'] == 0:
+        cursor.execute('UPDATE employees SET practitioner_certified = 1, current_level = 2, target_level = 3 WHERE id = ?', (emp_id,))
+        cert_no = f"TIEI/TPS/2026/{str(emp_id).zfill(3)}"
+        cursor.execute('''
+            INSERT OR IGNORE INTO certifications (cert_no, emp_id, emp_name, level_name, issue_date, signatory, status)
+            VALUES (?, ?, ?, 'Level 2 - TPS Practitioner', date('now'), 'Antony John Sudhakar P (VP)', 'Active')
+        ''', (cert_no, emp_id, emp['name'] if emp else 'Unknown'))
+
+    conn.commit()
+    updated_emp = cursor.execute(
+    'SELECT * FROM employees WHERE id = ?',
+    (emp_id,)
+    ).fetchone()
+    
+    if not updated_emp:
+        return jsonify({"error": "Employee not found"}), 404
+    return jsonify(dict(updated_emp))
+
+@employees_bp.route('/api/profile/avatar', methods=['POST', 'DELETE'])
+@employees_bp.route('/api/employees/<emp_identifier>/avatar', methods=['POST', 'DELETE'])
+def manage_employee_avatar(emp_identifier=None):
+    """
+    Uploads or removes an employee's personal profile picture.
+    Stores files securely in: frontend/static/uploads/avatars/
+    Updates the 'avatar' column in the employees database table.
+    """
+    conn = get_db()
+    cursor = conn.cursor()
+
+    emp_no_arg = request.form.get('emp_no') or request.args.get('emp_no')
+    emp_id_arg = request.form.get('emp_id') or request.args.get('emp_id')
+    identifier = emp_identifier or emp_no_arg or emp_id_arg
+
+    if not identifier and request.is_json:
+        data = request.get_json(silent=True) or {}
+        identifier = data.get('emp_no') or data.get('emp_id')
+
+    if not identifier:
+        conn.close()
+        return jsonify({"success": False, "error": "Employee identifier (emp_no or emp_id) is required"}), 400
+
+    emp = None
+    if str(identifier).isdigit():
+        emp = cursor.execute('SELECT * FROM employees WHERE id = ? OR emp_no = ?', (int(identifier), str(identifier))).fetchone()
+    if not emp:
+        emp = cursor.execute('SELECT * FROM employees WHERE emp_no = ?', (str(identifier),)).fetchone()
+
+    if not emp:
+        conn.close()
+        return jsonify({"success": False, "error": f"Employee '{identifier}' not found in master records"}), 404
+
+    emp_id = emp['id']
+    emp_no = emp['emp_no']
+
+    if request.method == 'DELETE':
+        old_avatar = emp.get('avatar') if isinstance(emp, dict) else emp['avatar']
+        if old_avatar and str(old_avatar).startswith('/static/uploads/avatars/'):
+            old_file_path = os.path.join(FRONTEND_DIR, str(old_avatar).lstrip('/'))
+            if os.path.exists(old_file_path):
+                try:
+                    os.remove(old_file_path)
+                except Exception as e:
+                    print(f"[AVATAR DELETE] Note: Could not remove old file {old_file_path}: {e}")
+
+        cursor.execute('UPDATE employees SET avatar = NULL WHERE id = ?', (emp_id,))
+        conn.commit()
+        conn.close()
+        return jsonify({
+            "success": True,
+            "message": "Profile photo removed successfully",
+            "avatar_url": None,
+            "emp_no": emp_no
+        })
+
+    # POST method: Save uploaded photo
+    if 'file' not in request.files:
+        conn.close()
+        return jsonify({"success": False, "error": "No file uploaded. Expected 'file' parameter."}), 400
+
+    file = request.files['file']
+    if not file or not file.filename:
+        conn.close()
+        return jsonify({"success": False, "error": "No file selected."}), 400
+
+    allowed_exts = {'png', 'jpg', 'jpeg', 'webp', 'gif'}
+    ext = file.filename.rsplit('.', 1)[-1].lower() if '.' in file.filename else ''
+    if ext not in allowed_exts:
+        conn.close()
+        return jsonify({"success": False, "error": f"Invalid image format '.{ext}'. Allowed: {', '.join(allowed_exts)}"}), 400
+
+    # Clean up previous local avatar file if it exists
+    old_avatar = emp.get('avatar') if isinstance(emp, dict) else emp['avatar']
+    if old_avatar and str(old_avatar).startswith('/static/uploads/avatars/'):
+        old_file_path = os.path.join(FRONTEND_DIR, str(old_avatar).lstrip('/'))
+        if os.path.exists(old_file_path):
+            try:
+                os.remove(old_file_path)
+            except Exception as e:
+                print(f"[AVATAR UPDATE] Note: Could not remove previous file {old_file_path}: {e}")
+
+    timestamp = int(time.time())
+    new_filename = f"avatar_emp{emp_no}_{timestamp}.{ext}"
+    avatar_dir = os.path.join(STATIC_DIR, 'uploads', 'avatars')
+    os.makedirs(avatar_dir, exist_ok=True)
+    save_path = os.path.join(avatar_dir, new_filename)
+
+    file.save(save_path)
+    file_url = f"/static/uploads/avatars/{new_filename}"
+
+    cursor.execute('UPDATE employees SET avatar = ? WHERE id = ?', (file_url, emp_id))
+    conn.commit()
+    conn.close()
+
+    return jsonify({
+        "success": True,
+        "avatar_url": file_url,
+        "emp_no": emp_no,
+        "filename": new_filename,
+        "storage_path": save_path,
+        "message": f"Profile photo updated successfully for employee #{emp_no}"
+    })
+
+@employees_bp.route('/api/employees/<int:emp_id>/evidence', methods=['GET', 'POST'])
+def manage_step_evidence(emp_id):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS step_evidence (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            emp_id INTEGER,
+            step_num INTEGER,
+            step_title TEXT,
+            filename TEXT,
+            file_url TEXT,
+            file_size TEXT,
+            uploaded_at TEXT,
+            remarks TEXT,
+            FOREIGN KEY (emp_id) REFERENCES employees (id)
+        )
+    ''')
+    conn.commit()
+
+    if request.method == 'POST':
+        if request.is_json:
+            data = request.get_json(silent=True) or {}
+            step_num = int(data.get('step_num', 1))
+            step_title = data.get('step_title', '')
+            filename = data.get('filename', f'Evidence_Step_{step_num}.pdf')
+            file_url = data.get('file_url', f'/static/uploads/{filename}')
+            file_size = data.get('file_size', '124 KB')
+            remarks = data.get('remarks', '')
+        else:
+            step_num = int(request.form.get('step_num', 1))
+            step_title = request.form.get('step_title', '')
+            remarks = request.form.get('remarks', '')
+            file = request.files.get('file')
+            if file and file.filename:
+                clean_name = os.path.basename(file.filename).replace(' ', '_')
+                stored_filename = f"emp{emp_id}_step{step_num}_{clean_name}"
+                save_path = os.path.join(current_app.config['UPLOAD_FOLDER'], stored_filename)
+                file.save(save_path)
+                filename = file.filename
+                file_url = f'/static/uploads/{stored_filename}'
+                file_size = f"{round(os.path.getsize(save_path) / 1024, 1)} KB"
+            else:
+                filename = request.form.get('filename', f'Evidence_Step_{step_num}.pdf')
+                file_url = f'/static/uploads/{filename}'
+                file_size = request.form.get('file_size', '142 KB')
+
+        cursor.execute('''
+            INSERT INTO step_evidence (emp_id, step_num, step_title, filename, file_url, file_size, uploaded_at, remarks)
+            VALUES (?, ?, ?, ?, ?, ?, datetime('now'), ?)
+        ''', (emp_id, step_num, step_title, filename, file_url, file_size, remarks))
+        conn.commit()
+
+        row = cursor.execute('SELECT * FROM step_evidence WHERE id = last_insert_rowid()').fetchone()
+        conn.close()
+        if not row:
+            return jsonify({"error": "Evidence record not found"}), 404
+
+        return jsonify(dict(row))
+
+    rows = cursor.execute('SELECT * FROM step_evidence WHERE emp_id = ? ORDER BY step_num ASC, id DESC', (emp_id,)).fetchall()
+    evidence_list = [dict(r) for r in rows]
+    conn.close()
+    return jsonify(evidence_list)
+
+
+@employees_bp.route('/api/certifications')
+def get_certifications():
+    supervisor = request.args.get('supervisor') or request.args.get('emp_no')
+    conn = get_db()
+    cursor = conn.cursor()
+
+    where_sql = ""
+    params = []
+    if supervisor:
+        sup_clean = str(supervisor).strip()
+        user_row = cursor.execute(
+            "SELECT emp_no, hierarchy_role FROM employees WHERE UPPER(emp_no) = ?",
+            (sup_clean.upper(),)
+        ).fetchone()
+        u_role = (user_row['hierarchy_role'] if isinstance(user_row, dict) else user_row[1]) if user_row else None
+        if not is_tps_admin_user(u_role, sup_clean):
+            u_emp = user_row['emp_no'] if user_row else sup_clean
+            allowed = [u_emp] + get_subordinate_emp_nos(cursor, u_emp)
+            placeholders = ','.join(['?'] * len(allowed))
+            where_sql = f" WHERE e.emp_no IN ({placeholders})"
+            params = allowed
+
+    rows = cursor.execute(f'''
+        SELECT c.*, e.division, e.working_area, e.designation, e.emp_no, e.hierarchy_role,
+               COALESCE(e.tps_basic_certified, 0) as tps_basic_certified,
+               COALESCE(e.tps_advance_certified, 0) as tps_advance_certified
+        FROM certifications c 
+        JOIN employees e ON c.emp_id = e.id 
+        {where_sql}
+        ORDER BY c.id DESC
+    ''', params).fetchall()
+    certs = [dict(r) for r in rows]
+    conn.close()
+    return jsonify(certs)
+
+@employees_bp.route('/api/certifications/issue', methods=['POST'])
+def issue_certification():
+    data = request.get_json(silent=True) or {}
+    emp_id = data.get('emp_id')
+    category = data.get('category')
+    level_name = data.get('level_name')
+    signatory = data.get('signatory', 'TPS Coordinator (TIEI)')
+    batch_code = data.get('batch_code')
+
+    conn = get_db()
+    ensure_app_schema(conn)
+    cursor = conn.cursor()
+    emp = cursor.execute('SELECT * FROM employees WHERE id = ?', (emp_id,)).fetchone()
+    if not emp:
+        conn.close()
+        return jsonify({"error": "Employee not found"}), 404
+
+    emp_d = dict(emp)
+    role = emp_d.get('hierarchy_role')
+    if not category:
+        category = 'TPS Advance' if (role in TPS_ADVANCE_ROLES or (level_name and ('Advance' in level_name or 'Level 3' in level_name))) else 'TPS Basics'
+    if not level_name:
+        level_name = 'TPS Advance (GL / AM / DM)' if category == 'TPS Advance' else 'TPS Basics (AE / TL)'
+
+    cert_no = f"TIEI/TPS/2026/{emp_d['emp_no']}-{random.randint(100,999)}"
+    today_str = datetime.now().strftime('%Y-%m-%d')
+    cursor.execute('''
+        INSERT INTO certifications (cert_no, emp_id, emp_name, level_name, issue_date, signatory, status, batch_code)
+        VALUES (?, ?, ?, ?, ?, ?, 'Active', ?)
+    ''', (cert_no, emp_id, emp_d['name'], level_name, today_str, signatory, batch_code))
+
+    if category == 'TPS Advance':
+        cursor.execute(
+            'UPDATE employees SET tps_advance_certified = 1, champion_certified = 1, current_level = 3, target_level = 4, training_status = 2 WHERE id = ?',
+            (emp_id,)
+        )
+    else:
+        cursor.execute(
+            'UPDATE employees SET tps_basic_certified = 1, practitioner_certified = 1, current_level = 2, target_level = 3, training_status = 2 WHERE id = ?',
+            (emp_id,)
+        )
+
+    conn.commit()
+    conn.close()
+    return jsonify({"success": True, "cert_no": cert_no, "category": category})
+
+def _get_batch_row(cursor, batch_identifier):
+    if str(batch_identifier).isdigit():
+        row = cursor.execute('SELECT * FROM training_batches WHERE id = ? OR batch_code = ?', (int(batch_identifier), str(batch_identifier))).fetchone()
+    else:
+        row = cursor.execute('SELECT * FROM training_batches WHERE UPPER(batch_code) = ?', (str(batch_identifier).strip().upper(),)).fetchone()
+    return dict(row) if row else None
+
+def _expand_session_dates(start_date, end_date):
+    try:
+        sd = datetime.strptime(start_date[:10], '%Y-%m-%d')
+        ed = datetime.strptime(end_date[:10], '%Y-%m-%d') if end_date else sd
+        if ed < sd:
+            ed = sd
+        days = min((ed - sd).days + 1, 14)
+        return [(sd + timedelta(days=i)).strftime('%Y-%m-%d') for i in range(days)]
+    except Exception:
+        return [start_date or datetime.now().strftime('%Y-%m-%d')]
+
+def _sync_batch_counts(cursor, batch_id, batch_code):
+    cnt_row = cursor.execute(
+        'SELECT COUNT(*) FROM batch_enrollments WHERE batch_id = ? OR batch_code = ?',
+        (batch_id, batch_code)
+    ).fetchone()
+    cnt = (cnt_row[0] if not isinstance(cnt_row, dict) else list(cnt_row.values())[0]) if cnt_row else 0
+    cursor.execute('UPDATE training_batches SET enrolled_count = ? WHERE id = ?', (cnt, batch_id))
+    return cnt
+

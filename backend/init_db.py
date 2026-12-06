@@ -269,6 +269,10 @@ def ensure_app_schema(conn):
         if col not in kzn_cols:
             cursor.execute(f"ALTER TABLE kaizen_requests ADD COLUMN {col} {col_def}")
 
+    kom_cols = _list_columns(conn, 'komarigoto')
+    if 'kaizen_control_no' not in kom_cols:
+        cursor.execute("ALTER TABLE komarigoto ADD COLUMN kaizen_control_no TEXT")
+
     conn.commit()
 
 def upgrade_and_seed_hierarchy(conn):

@@ -32,52 +32,57 @@ def _norm(s):
     return re.sub(r'[^a-z0-9 ]', ' ', (s or '').lower()).split()
 
 
-def _match_employee(employees, raw_name, dept_hint=''):
-    """Matches a legacy name (with optional department hint) to an employee row."""
+def _first_match(q_first, e_first):
+    if q_first == e_first:
+        return True
+    if (q_first + 'a' == e_first) or (e_first + 'a' == q_first):
+        return True
+    if len(q_first) >= 5 and e_first.startswith(q_first):
+        return True
+    return False
 
+
+def _match_employee(employees, raw_name, dept_hint='', allowed_roles=None):
+    """Matches a legacy name (with optional department & role scope) to an employee row."""
     q_tokens = _norm(raw_name)
     if not q_tokens:
         return None
-
+    q_joined = ''.join(q_tokens)
     q_first = q_tokens[0]
+    q_rest_joined = ''.join(q_tokens[1:])
     dept_tokens = set(_norm(dept_hint))
 
-    scored = []
+    pool = [e for e in employees if not allowed_roles or e.get('hierarchy_role') in allowed_roles]
+    if not pool:
+        pool = employees
 
-    for e in employees:
+    scored = []
+    for e in pool:
         e_tokens = _norm(e['name'])
         if not e_tokens:
             continue
+        e_joined = ''.join(e_tokens)
+        e_first = e_tokens[0]
+        e_rest_joined = ''.join(e_tokens[1:])
 
         score = 0
-
-        # Exact match
-        if e_tokens == q_tokens:
+        if e_joined == q_joined:
             score = 100
-
-        # Strong fuzzy match on first name
-        elif (
-            len(q_first) >= 4 and
-            (
-                q_first.startswith(e_tokens[0][:4]) or
-                e_tokens[0].startswith(q_first[:4])
-            )
+        elif e_tokens == q_tokens:
+            score = 95
+        elif _first_match(q_first, e_first) and q_rest_joined and e_rest_joined == q_rest_joined:
+            score = 92
+        elif len(q_tokens) >= 2 and _first_match(q_first, e_first) and all(
+            t in e_tokens or any(et.startswith(t) for et in e_tokens[1:]) or e_rest_joined.startswith(t)
+            for t in q_tokens[1:]
         ):
-            score = 80
-
-        # Partial token match
-        elif any(
-            q_first in et or et in q_first
-            for et in e_tokens
-            if len(et) >= 4
-        ):
+            score = 85
+        elif len(q_tokens) == 1 and _first_match(q_first, e_first):
             score = 70
-
-        # General token overlap
-        else:
-            overlap = len(set(q_tokens) & set(e_tokens))
-            if overlap:
-                score = overlap * 20
+        elif len(q_tokens) == 1 and q_first in e_tokens:
+            score = 55
+        elif len(q_first) >= 4 and (q_first.startswith(e_first[:4]) or e_first.startswith(q_first[:4])):
+            score = 45
 
         if score == 0:
             continue
@@ -169,10 +174,16 @@ def import_legacy(basics_path=DEFAULT_BASICS, advance_path=DEFAULT_ADVANCE):
 
     employees = [dict(r) for r in cursor.execute("SELECT * FROM employees").fetchall()]
 
+    # Clean previous LEGACY_IMPORT enrollments/certs before re-applying role-scoped matching
+    cursor.execute("DELETE FROM batch_enrollments WHERE enrolled_by = 'LEGACY_IMPORT'")
+    cursor.execute("DELETE FROM certifications WHERE signatory = 'DILIP R (TPS Trainer)'")
+    cursor.execute("UPDATE employees SET tps_basic_certified = 0, practitioner_certified = 0 WHERE hierarchy_role IN ('GL', 'AM', 'DM', 'Manager')")
+    cursor.execute("UPDATE employees SET tps_advance_certified = 0, champion_certified = 0 WHERE hierarchy_role IN ('AE', 'TL')")
+
     basics_matched, basics_unmatched = 0, []
     adv_matched, adv_unmatched = 0, []
 
-    # 1. Import TPS Basics JSON
+    # 1. Import TPS Basics JSON (AE & TL roles only)
     if basics_path and os.path.exists(basics_path):
         with open(basics_path, 'r', encoding='utf-8') as f:
             basics_data = json.load(f)
@@ -186,7 +197,7 @@ def import_legacy(basics_path=DEFAULT_BASICS, advance_path=DEFAULT_ADVANCE):
             batch_slug = re.sub(r'[^A-Za-z0-9]+', '-', batch_label).strip('-').upper()
             batch_code = f"TPS-BASIC-{batch_slug}"
 
-            emp = _match_employee(employees, name, dept)
+            emp = _match_employee(employees, name, dept, allowed_roles=('AE', 'TL'))
             if not emp:
                 basics_unmatched.append(f"{name} ({dept})")
                 continue
@@ -233,7 +244,7 @@ def import_legacy(basics_path=DEFAULT_BASICS, advance_path=DEFAULT_ADVANCE):
             batch_slug = re.sub(r'[^A-Za-z0-9]+', '-', batch_label).strip('-').upper()
             batch_code = f"TPS-ADV-{batch_slug}"
 
-            emp = _match_employee(employees, name, dept)
+            emp = _match_employee(employees, name, dept, allowed_roles=('GL', 'AM', 'DM', 'TRAINER', 'TPS_COORDINATOR'))
             if not emp:
                 adv_unmatched.append(f"{name} ({dept})")
                 continue

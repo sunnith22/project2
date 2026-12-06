@@ -1,0 +1,861 @@
+import os
+import json
+import time
+import math
+import random
+from datetime import datetime, timedelta
+from flask import Blueprint, current_app, render_template, jsonify, request
+import config
+from init_db import upgrade_and_seed_hierarchy, ensure_app_schema
+from emp_sync import (
+    sync_employees_data,
+    fetch_and_sync_from_api,
+    resolve_unknown_employee_from_api,
+    ensure_sync_columns
+)
+from kaizen_sync import (
+    sync_kaizens_data,
+    fetch_and_sync_kaizens_from_api,
+    APPROVED_KAIZEN_STATUSES
+)
+from core import (
+    BASE_DIR, UPLOAD_FOLDER, UPLOAD_AVATAR_FOLDER, get_db,
+    TPS_BASIC_ROLES, TPS_ADVANCE_ROLES, TPS_ELIGIBLE_ROLES,
+    ADMIN_ROLES, ADMIN_EMP_NOS, is_tps_admin_user,
+    is_emp_basic_certified, is_emp_advance_certified,
+    PLANT_MAP_ZONES, map_working_area_to_zone,
+    DEPT_GROUPS, map_working_area_to_dept_group,
+    get_subordinate_emp_nos, KVP_MASTER, HIERARCHY_CONFIG
+)
+
+dashboard_bp = Blueprint('dashboard_bp', __name__)
+
+@dashboard_bp.route('/api/stats')
+def get_stats():
+    supervisor = request.args.get('supervisor') or request.args.get('current_user') or request.args.get('emp_no')
+    conn = get_db()
+    ensure_app_schema(conn)
+    cursor = conn.cursor()
+
+    can_view_graphs = True
+    is_admin = False
+    allowed_emp_nos = None
+    viewer_role = "ADMIN"
+    viewer_name = "TPS Administration"
+
+    if supervisor:
+        sup_clean = str(supervisor).strip()
+        user_row = cursor.execute(
+            "SELECT emp_no, name, hierarchy_role, hierarchy_rank FROM employees WHERE UPPER(emp_no) = ?",
+            (sup_clean.upper(),)
+        ).fetchone()
+        if user_row:
+            u_role = user_row['hierarchy_role'] if isinstance(user_row, dict) else user_row[2]
+            u_rank = user_row['hierarchy_rank'] if isinstance(user_row, dict) else user_row[3]
+            viewer_name = user_row['name'] if isinstance(user_row, dict) else user_row[1]
+            viewer_role = u_role
+
+            if is_tps_admin_user(u_role, sup_clean):
+                is_admin = True
+                can_view_graphs = True
+                allowed_emp_nos = None
+            elif u_role in ('Manager', 'DM', 'AM') or (u_rank is not None and int(u_rank) <= 3):
+                # Above GL level (Manager, DM, AM): graphs visible, scoped strictly to recursive subordinates
+                can_view_graphs = True
+                is_admin = False
+                sub_nos = get_subordinate_emp_nos(cursor, user_row['emp_no'] if isinstance(user_row, dict) else user_row[0])
+                allowed_emp_nos = [user_row['emp_no'] if isinstance(user_row, dict) else user_row[0]] + sub_nos
+            else:
+                # GL, TL, AE: graphs hidden
+                can_view_graphs = False
+                is_admin = False
+                sub_nos = get_subordinate_emp_nos(cursor, user_row['emp_no'] if isinstance(user_row, dict) else user_row[0])
+                allowed_emp_nos = [user_row['emp_no'] if isinstance(user_row, dict) else user_row[0]] + sub_nos
+        elif is_tps_admin_user(None, sup_clean):
+            is_admin = True
+            can_view_graphs = True
+            allowed_emp_nos = None
+
+    scope_where = ""
+    params = []
+    if allowed_emp_nos is not None:
+        placeholders = ','.join(['?'] * len(allowed_emp_nos))
+        scope_where = f" WHERE emp_no IN ({placeholders})"
+        params = list(allowed_emp_nos)
+
+    scoped_rows = cursor.execute(
+        f"""SELECT id, emp_no, name, working_area, hierarchy_role, hierarchy_rank,
+                   current_level, training_status, assignment_status,
+                   practitioner_certified, champion_certified,
+                   COALESCE(tps_basic_certified, 0) as tps_basic_certified,
+                   COALESCE(tps_advance_certified, 0) as tps_advance_certified,
+                   kaizens_submitted, kaizens_approved, cost_savings_inr, kpi_score
+            FROM employees{scope_where}""",
+        params
+    ).fetchall()
+    scoped_emps = [dict(r) for r in scoped_rows]
+    # Only AE through DM (AE1-AE3, Z10-Z12, Z21-Z23, Z31) are participants in the TPS program;
+    # roles above DM (Manager/GM/VP/MD) monitor performance and are excluded from program counts.
+    program_emps = [e for e in scoped_emps if e.get('hierarchy_role') in TPS_ELIGIBLE_ROLES]
+
+    total_emps = len(program_emps)
+    trained_emps = sum(1 for e in program_emps if (e.get('training_status') or 0) >= 2)
+    assignments_sub = sum(1 for e in program_emps if (e.get('assignment_status') or 0) >= 1)
+
+    # TPS Basics (AE & TL) and TPS Advance (GL, AM, DM) strictly isolated aggregations
+    ae_emps = [e for e in scoped_emps if e.get('hierarchy_role') == 'AE']
+    tl_emps = [e for e in scoped_emps if e.get('hierarchy_role') == 'TL']
+    basic_pool = ae_emps + tl_emps
+    ae_cert = sum(1 for e in ae_emps if is_emp_basic_certified(e))
+    tl_cert = sum(1 for e in tl_emps if is_emp_basic_certified(e))
+    basic_certified_count = ae_cert + tl_cert
+    basic_pct = round((basic_certified_count / len(basic_pool) * 100), 1) if basic_pool else 0.0
+
+    # Department breakdown strictly for TPS Basics (AE & TL ONLY)
+    basic_dept_map = {
+        k: {
+            "key": k, "department": label, "total": 0, "training_completed": 0,
+            "certified": 0, "pending": 0,
+            "ae_total": 0, "ae_certified": 0,
+            "tl_total": 0, "tl_certified": 0
+        } for k, label in DEPT_GROUPS
+    }
+    for e in basic_pool:
+        dk = map_working_area_to_dept_group(e.get('working_area'))
+        b = basic_dept_map[dk]
+        b["total"] += 1
+        if (e.get('training_status') or 0) >= 2:
+            b["training_completed"] += 1
+        is_c = is_emp_basic_certified(e)
+        if is_c:
+            b["certified"] += 1
+        else:
+            b["pending"] += 1
+        if e.get('hierarchy_role') == 'AE':
+            b["ae_total"] += 1
+            if is_c:
+                b["ae_certified"] += 1
+        elif e.get('hierarchy_role') == 'TL':
+            b["tl_total"] += 1
+            if is_c:
+                b["tl_certified"] += 1
+
+    basic_dept_list = [basic_dept_map[k] for k, _ in DEPT_GROUPS if basic_dept_map[k]["total"] > 0]
+    basic_totals_row = {
+        "department": "Total",
+        "total": sum(x["total"] for x in basic_dept_list),
+        "training_completed": sum(x["training_completed"] for x in basic_dept_list),
+        "certified": sum(x["certified"] for x in basic_dept_list),
+        "pending": sum(x["pending"] for x in basic_dept_list),
+        "ae_total": len(ae_emps),
+        "ae_certified": ae_cert,
+        "tl_total": len(tl_emps),
+        "tl_certified": tl_cert
+    }
+
+    gl_emps = [e for e in scoped_emps if e.get('hierarchy_role') == 'GL']
+    am_emps = [e for e in scoped_emps if e.get('hierarchy_role') == 'AM']
+    dm_emps = [e for e in scoped_emps if e.get('hierarchy_role') == 'DM']
+    advance_pool = gl_emps + am_emps + dm_emps
+    gl_adv_cert = sum(1 for e in gl_emps if is_emp_advance_certified(e))
+    am_adv_cert = sum(1 for e in am_emps if is_emp_advance_certified(e))
+    dm_adv_cert = sum(1 for e in dm_emps if is_emp_advance_certified(e))
+    advance_certified_count = gl_adv_cert + am_adv_cert + dm_adv_cert
+    advance_pct = round((advance_certified_count / len(advance_pool) * 100), 1) if advance_pool else 0.0
+
+    # Department breakdown strictly for TPS Advance (GL, AM, DM ONLY)
+    adv_dept_map = {
+        k: {
+            "key": k, "department": label, "total": 0, "training_completed": 0,
+            "certified": 0, "pending": 0,
+            "gl_total": 0, "gl_certified": 0,
+            "am_total": 0, "am_certified": 0,
+            "dm_total": 0, "dm_certified": 0
+        } for k, label in DEPT_GROUPS
+    }
+    for e in advance_pool:
+        dk = map_working_area_to_dept_group(e.get('working_area'))
+        a = adv_dept_map[dk]
+        a["total"] += 1
+        if (e.get('training_status') or 0) >= 2:
+            a["training_completed"] += 1
+        is_c = is_emp_advance_certified(e)
+        if is_c:
+            a["certified"] += 1
+        else:
+            a["pending"] += 1
+        r = e.get('hierarchy_role')
+        if r == 'GL':
+            a["gl_total"] += 1
+            if is_c:
+                a["gl_certified"] += 1
+        elif r == 'AM':
+            a["am_total"] += 1
+            if is_c:
+                a["am_certified"] += 1
+        elif r == 'DM':
+            a["dm_total"] += 1
+            if is_c:
+                a["dm_certified"] += 1
+
+    adv_dept_list = [adv_dept_map[k] for k, _ in DEPT_GROUPS if adv_dept_map[k]["total"] > 0]
+    adv_totals_row = {
+        "department": "Total",
+        "total": sum(x["total"] for x in adv_dept_list),
+        "training_completed": sum(x["training_completed"] for x in adv_dept_list),
+        "certified": sum(x["certified"] for x in adv_dept_list),
+        "pending": sum(x["pending"] for x in adv_dept_list),
+        "gl_total": len(gl_emps),
+        "gl_certified": gl_adv_cert,
+        "am_total": len(am_emps),
+        "am_certified": am_adv_cert,
+        "dm_total": len(dm_emps),
+        "dm_certified": dm_adv_cert
+    }
+
+    practitioner_certs = basic_certified_count
+    champion_certs = advance_certified_count
+    total_certified = sum(1 for e in program_emps if is_emp_basic_certified(e) or is_emp_advance_certified(e))
+
+    total_kaizens_sub = sum((e.get('kaizens_submitted') or 0) for e in program_emps)
+    total_kaizens_app = sum((e.get('kaizens_approved') or 0) for e in program_emps)
+    total_savings = sum((e.get('cost_savings_inr') or 0) for e in program_emps)
+    avg_kpi = round(sum((e.get('kpi_score') or 70.0) for e in program_emps) / total_emps, 1) if total_emps > 0 else 70.0
+
+    # Active batches count
+    batch_count_row = cursor.execute("SELECT COUNT(*) FROM training_batches").fetchone()
+    active_batches_count = (batch_count_row[0] if not isinstance(batch_count_row, dict) else list(batch_count_row.values())[0]) if batch_count_row else 0
+
+    # Level & Role counts
+    level_stats = {}
+    role_stats = {}
+    area_agg = {}
+    for e in program_emps:
+        lvl = e.get('current_level') or 1
+        level_stats[lvl] = level_stats.get(lvl, 0) + 1
+        r = e.get('hierarchy_role') or 'AE'
+        role_stats[r] = role_stats.get(r, 0) + 1
+        wa = e.get('working_area') or 'GD'
+        if wa not in area_agg:
+            area_agg[wa] = {"working_area": wa, "total": 0, "basic_certified": 0, "advance_certified": 0, "certified": 0, "kpi_sum": 0.0}
+        area_agg[wa]["total"] += 1
+        is_b = is_emp_basic_certified(e)
+        is_a = is_emp_advance_certified(e)
+        if is_b:
+            area_agg[wa]["basic_certified"] += 1
+        if is_a:
+            area_agg[wa]["advance_certified"] += 1
+        if is_b or is_a:
+            area_agg[wa]["certified"] += 1
+        area_agg[wa]["kpi_sum"] += float(e.get('kpi_score') or 70.0)
+
+    area_stats = []
+    for wa, info in sorted(area_agg.items(), key=lambda kv: kv[1]["total"], reverse=True)[:12]:
+        area_stats.append({
+            "working_area": wa,
+            "total": info["total"],
+            "basic_certified": info["basic_certified"],
+            "advance_certified": info["advance_certified"],
+            "certified": info["certified"],
+            "avg_kpi": round(info["kpi_sum"] / info["total"], 1) if info["total"] else 70.0
+        })
+
+    # Plant Layout Map Zone Aggregation
+    zone_agg = {
+        z["zone_id"]: {
+            "zone_id": z["zone_id"],
+            "label": z["label"],
+            "sub_label": z["sub_label"],
+            "total_employees": 0,
+            "eligible_basic": 0,
+            "eligible_advance": 0,
+            "basic_certified": 0,
+            "advance_certified": 0,
+            "departments": set()
+        } for z in PLANT_MAP_ZONES
+    }
+    for e in program_emps:
+        zid = map_working_area_to_zone(e.get('working_area'))
+        zdata = zone_agg[zid]
+        zdata["total_employees"] += 1
+        zdata["departments"].add(e.get('working_area') or 'GD')
+        if e.get('hierarchy_role') in TPS_BASIC_ROLES:
+            zdata["eligible_basic"] += 1
+        if e.get('hierarchy_role') in TPS_ADVANCE_ROLES:
+            zdata["eligible_advance"] += 1
+        if is_emp_basic_certified(e):
+            zdata["basic_certified"] += 1
+        if is_emp_advance_certified(e):
+            zdata["advance_certified"] += 1
+
+    plant_map_stats = []
+    for z in PLANT_MAP_ZONES:
+        zd = zone_agg[z["zone_id"]]
+        plant_map_stats.append({
+            "zone_id": zd["zone_id"],
+            "label": zd["label"],
+            "sub_label": zd["sub_label"],
+            "total_employees": zd["total_employees"],
+            "eligible_basic": zd["eligible_basic"],
+            "eligible_advance": zd["eligible_advance"],
+            "basic_certified": zd["basic_certified"],
+            "advance_certified": zd["advance_certified"],
+            "department_count": len(zd["departments"])
+        })
+
+    # Department-wise Competency breakdown mapped to Plant Layout Zones
+    dept_stats = []
+    for zm in plant_map_stats:
+        tot = zm["total_employees"]
+        cert = zm["basic_certified"] + zm["advance_certified"]
+        pct = round((cert / tot * 100), 1) if tot > 0 else 0.0
+        dept_stats.append({
+            "department": zm["label"],
+            "total": tot,
+            "basic_certified": zm["basic_certified"],
+            "advance_certified": zm["advance_certified"],
+            "certified": cert,
+            "percentage": pct
+        })
+
+    # Month vs Month Certifications (category-separated & cross-DB compatible)
+    month_names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    basic_month_counts = {f"{i:02d}": 0 for i in range(1, 13)}
+    adv_month_counts = {f"{i:02d}": 0 for i in range(1, 13)}
+    all_month_counts = {f"{i:02d}": 0 for i in range(1, 13)}
+
+    cert_sql = """
+        SELECT c.issue_date, c.level_name, e.hierarchy_role
+        FROM certifications c
+        JOIN employees e ON c.emp_id = e.id
+        WHERE c.issue_date LIKE ?
+    """
+    cert_params = ['2026-%']
+    if allowed_emp_nos is not None:
+        placeholders = ','.join(['?'] * len(allowed_emp_nos))
+        cert_sql += f" AND e.emp_no IN ({placeholders})"
+        cert_params.extend(list(allowed_emp_nos))
+    cert_rows = cursor.execute(cert_sql, cert_params).fetchall()
+    for r in cert_rows:
+        d_str = str((r['issue_date'] if isinstance(r, dict) else r[0]) or '')
+        lvl_str = str((r['level_name'] if isinstance(r, dict) else r[1]) or '')
+        r_role = str((r['hierarchy_role'] if isinstance(r, dict) else r[2]) or '')
+        if len(d_str) >= 7 and d_str[5:7] in all_month_counts:
+            m_key = d_str[5:7]
+            all_month_counts[m_key] += 1
+            if r_role in TPS_ADVANCE_ROLES or 'Advance' in lvl_str or 'Level 3' in lvl_str:
+                adv_month_counts[m_key] += 1
+            elif r_role in TPS_BASIC_ROLES or 'Basic' in lvl_str or 'Level 2' in lvl_str:
+                basic_month_counts[m_key] += 1
+
+    # Display FY26 Apr-Dec if Q1 (Jan-Mar) is zero, or full Jan-Dec if Q1 certifications exist
+    has_q1 = any(all_month_counts[m] > 0 for m in ("01", "02", "03"))
+    active_month_keys = [f"{i:02d}" for i in range(1, 13)] if has_q1 else [f"{i:02d}" for i in range(4, 13)]
+    active_month_labels = [month_names[int(m) - 1] for m in active_month_keys]
+
+    monthly_basic = [basic_month_counts[m] for m in active_month_keys]
+    monthly_adv = [adv_month_counts[m] for m in active_month_keys]
+    monthly_certified = [all_month_counts[m] for m in active_month_keys]
+    cum = 0
+    cumulative_certified = []
+    for c_val in monthly_certified:
+        cum += c_val
+        cumulative_certified.append(cum)
+
+    month_stats = {
+        "months": active_month_labels,
+        "certified_each_month": monthly_certified,
+        "cumulative_certified": cumulative_certified
+    }
+
+    tps_basic_stats = {
+        "total_eligible": len(basic_pool),
+        "certified": basic_certified_count,
+        "pending": len(basic_pool) - basic_certified_count,
+        "percentage": basic_pct,
+        "roles": [
+            {
+                "role": "AE", "label": "Associate Engineer (AE)", "short": "AE Certification",
+                "total": len(ae_emps), "certified": ae_cert, "pending": len(ae_emps) - ae_cert,
+                "percentage": round((ae_cert / len(ae_emps) * 100), 1) if ae_emps else 0.0
+            },
+            {
+                "role": "TL", "label": "Team Leader (TL)", "short": "TL Certification",
+                "total": len(tl_emps), "certified": tl_cert, "pending": len(tl_emps) - tl_cert,
+                "percentage": round((tl_cert / len(tl_emps) * 100), 1) if tl_emps else 0.0
+            }
+        ],
+        "dept_breakdown": basic_dept_list,
+        "totals_row": basic_totals_row,
+        "monthly": {"months": active_month_labels, "certified": monthly_basic}
+    }
+
+    tps_advance_stats = {
+        "total_eligible": len(advance_pool),
+        "certified": advance_certified_count,
+        "pending": len(advance_pool) - advance_certified_count,
+        "percentage": advance_pct,
+        "roles": [
+            {
+                "role": "GL", "label": "Group Leader (GL)", "short": "GL Certification",
+                "total": len(gl_emps), "certified": gl_adv_cert, "pending": len(gl_emps) - gl_adv_cert,
+                "percentage": round((gl_adv_cert / len(gl_emps) * 100), 1) if gl_emps else 0.0
+            },
+            {
+                "role": "AM", "label": "Assistant Manager (AM)", "short": "AM Certification",
+                "total": len(am_emps), "certified": am_adv_cert, "pending": len(am_emps) - am_adv_cert,
+                "percentage": round((am_adv_cert / len(am_emps) * 100), 1) if am_emps else 0.0
+            },
+            {
+                "role": "DM", "label": "Deputy Manager (DM)", "short": "DM Certification",
+                "total": len(dm_emps), "certified": dm_adv_cert, "pending": len(dm_emps) - dm_adv_cert,
+                "percentage": round((dm_adv_cert / len(dm_emps) * 100), 1) if dm_emps else 0.0
+            }
+        ],
+        "dept_breakdown": adv_dept_list,
+        "totals_row": adv_totals_row,
+        "monthly": {"months": active_month_labels, "certified": monthly_adv}
+    }
+
+    conn.close()
+
+    return jsonify({
+        "can_view_graphs": can_view_graphs,
+        "is_admin": is_admin,
+        "scope": "ALL" if allowed_emp_nos is None else "SUBORDINATES",
+        "scoped_count": len(allowed_emp_nos) if allowed_emp_nos else total_emps,
+        "viewer_name": viewer_name,
+        "viewer_role": viewer_role,
+        "total_employees": total_emps,
+        "trained_employees": trained_emps,
+        "assignments_submitted": assignments_sub,
+        "basic_certified_count": basic_certified_count,
+        "advance_certified_count": advance_certified_count,
+        "total_certified": total_certified,
+        "active_batches_count": active_batches_count,
+        "practitioners_certified": practitioner_certs,
+        "champions_certified": champion_certs,
+        "total_kaizens_submitted": total_kaizens_sub,
+        "total_kaizens_approved": total_kaizens_app,
+        "total_cost_savings_inr": total_savings,
+        "avg_kpi_score": avg_kpi,
+        "area_stats": area_stats,
+        "level_stats": level_stats,
+        "role_stats": role_stats,
+        "tps_basic_stats": tps_basic_stats,
+        "tps_advance_stats": tps_advance_stats,
+        "plant_map_stats": plant_map_stats,
+        "dept_stats": dept_stats,
+        "month_stats": month_stats
+    })
+
+@dashboard_bp.route('/api/plant_map/zone/<zone_id>')
+def get_plant_map_zone_drilldown(zone_id):
+    """
+    Drill-through endpoint for any Plant Layout Map zone.
+    Returns certified associates (green TPS Basic & orange TPS Advance),
+    per-department breakdown, and eligible headcount scoped to viewer role.
+    """
+    zone_key = str(zone_id or '').upper()
+    category_filter = str(request.args.get('category', 'all')).lower()
+    supervisor = request.args.get('supervisor') or request.args.get('emp_no')
+
+    zone_meta = next((z for z in PLANT_MAP_ZONES if z['zone_id'] == zone_key), None)
+    if not zone_meta:
+        return jsonify({"error": f"Unknown map zone '{zone_id}'"}), 404
+
+    conn = get_db()
+    ensure_app_schema(conn)
+    cursor = conn.cursor()
+
+    allowed_emp_nos = None
+    if supervisor:
+        sup_clean = str(supervisor).strip()
+        user_row = cursor.execute(
+            "SELECT emp_no, hierarchy_role, hierarchy_rank FROM employees WHERE UPPER(emp_no) = ?",
+            (sup_clean.upper(),)
+        ).fetchone()
+        if user_row:
+            u_role = user_row['hierarchy_role'] if isinstance(user_row, dict) else user_row[1]
+            u_emp = user_row['emp_no'] if isinstance(user_row, dict) else user_row[0]
+            if not is_tps_admin_user(u_role, u_emp):
+                sub_nos = get_subordinate_emp_nos(cursor, u_emp)
+                allowed_emp_nos = [u_emp] + sub_nos
+
+    scope_where = ""
+    params = []
+    if allowed_emp_nos is not None:
+        placeholders = ','.join(['?'] * len(allowed_emp_nos))
+        scope_where = f" WHERE emp_no IN ({placeholders})"
+        params = list(allowed_emp_nos)
+
+    rows = cursor.execute(
+        f"""SELECT id, emp_no, name, working_area, designation, hierarchy_role, boss_name,
+                   current_level, practitioner_certified, champion_certified,
+                   COALESCE(tps_basic_certified, 0) as tps_basic_certified,
+                   COALESCE(tps_advance_certified, 0) as tps_advance_certified
+            FROM employees{scope_where}
+            ORDER BY hierarchy_rank ASC, name ASC""",
+        params
+    ).fetchall()
+
+    # Load latest certification info per emp_id
+    cert_rows = cursor.execute("SELECT emp_id, cert_no, level_name, issue_date, batch_code FROM certifications ORDER BY id DESC").fetchall()
+    cert_by_emp = {}
+    for cr in cert_rows:
+        cd = dict(cr)
+        if cd['emp_id'] not in cert_by_emp:
+            cert_by_emp[cd['emp_id']] = cd
+
+    certified_associates = []
+    area_map = {}
+    total_employees = 0
+    eligible_basic = 0
+    eligible_advance = 0
+    basic_count = 0
+    advance_count = 0
+
+    for r in rows:
+        e = dict(r)
+        if e.get('hierarchy_role') not in TPS_ELIGIBLE_ROLES:
+            continue
+        if map_working_area_to_zone(e.get('working_area')) != zone_key:
+            continue
+
+        total_employees += 1
+        wa = e.get('working_area') or 'GD'
+        if wa not in area_map:
+            area_map[wa] = {
+                "working_area": wa,
+                "total": 0,
+                "eligible_basic": 0,
+                "eligible_advance": 0,
+                "basic_certified": 0,
+                "advance_certified": 0
+            }
+        area_map[wa]["total"] += 1
+
+        if e.get('hierarchy_role') in TPS_BASIC_ROLES:
+            eligible_basic += 1
+            area_map[wa]["eligible_basic"] += 1
+        if e.get('hierarchy_role') in TPS_ADVANCE_ROLES:
+            eligible_advance += 1
+            area_map[wa]["eligible_advance"] += 1
+
+        is_b = is_emp_basic_certified(e)
+        is_a = is_emp_advance_certified(e)
+        if is_b:
+            basic_count += 1
+            area_map[wa]["basic_certified"] += 1
+        if is_a:
+            advance_count += 1
+            area_map[wa]["advance_certified"] += 1
+
+        include = False
+        tps_cat = None
+        if category_filter == 'basic' and is_b:
+            include = True
+            tps_cat = 'TPS Basics'
+        elif category_filter == 'advance' and is_a:
+            include = True
+            tps_cat = 'TPS Advance'
+        elif category_filter == 'all' and (is_b or is_a):
+            include = True
+            tps_cat = 'TPS Advance' if is_a else 'TPS Basics'
+
+        if include:
+            cinfo = cert_by_emp.get(e['id'], {})
+            certified_associates.append({
+                "id": e['id'],
+                "emp_no": e['emp_no'],
+                "name": e['name'],
+                "hierarchy_role": e['hierarchy_role'],
+                "designation": e['designation'],
+                "working_area": wa,
+                "boss_name": e.get('boss_name') or '-',
+                "tps_category": tps_cat,
+                "cert_no": cinfo.get('cert_no') or f"TIEI/TPS/{e['emp_no']}",
+                "issue_date": cinfo.get('issue_date') or '-',
+                "batch_code": cinfo.get('batch_code') or '-'
+            })
+
+    area_summary = sorted(area_map.values(), key=lambda x: (x['basic_certified'] + x['advance_certified'], x['total']), reverse=True)
+    conn.close()
+    return jsonify({
+        "zone": zone_meta,
+        "category_filter": category_filter,
+        "total_employees": total_employees,
+        "eligible_basic": eligible_basic,
+        "eligible_advance": eligible_advance,
+        "basic_certified": basic_count,
+        "advance_certified": advance_count,
+        "area_summary": area_summary,
+        "certified_associates": certified_associates
+    })
+
+# Subordinate-Aware Employees List Endpoint
+
+@dashboard_bp.route('/api/department_nominations/stats')
+def get_department_nominations_stats():
+    conn = get_db()
+    cursor = conn.cursor()
+
+    supervisor = request.args.get('supervisor') or request.args.get('emp_no') or request.args.get('current_user')
+    where_clause = ""
+    params = []
+    can_view_graphs = True
+
+    if supervisor:
+        sup_clean = str(supervisor).strip().upper()
+        if not is_tps_admin_user(None, sup_clean):
+            sup_emp = cursor.execute('SELECT hierarchy_role, hierarchy_rank FROM employees WHERE UPPER(emp_no) = ?', (sup_clean,)).fetchone()
+            if sup_emp:
+                role = sup_emp['hierarchy_role'] if isinstance(sup_emp, dict) else sup_emp[0]
+                rank = sup_emp['hierarchy_rank'] if isinstance(sup_emp, dict) else sup_emp[1]
+                if not is_tps_admin_user(role, sup_clean) and rank > 3:
+                    can_view_graphs = False
+
+                if not is_tps_admin_user(role, sup_clean):
+                    sub_ids = get_subordinate_emp_nos(cursor, sup_clean)
+                    if sub_ids:
+                        placeholders = ','.join(['?'] * len(sub_ids))
+                        where_clause = f" WHERE emp_no IN ({placeholders})"
+                        params = list(sub_ids)
+                    else:
+                        where_clause = " WHERE 1=0"
+
+    rows = cursor.execute(f'''
+        SELECT department,
+               COUNT(*) as total_proposed,
+               SUM(CASE WHEN status IN ('Enrolled in Batch', 'Training Completed') THEN 1 ELSE 0 END) as enrolled,
+               SUM(CASE WHEN status = 'Training Completed' THEN 1 ELSE 0 END) as completed,
+               SUM(CASE WHEN status = 'Proposed' THEN 1 ELSE 0 END) as pending_review
+        FROM department_nominations
+        {where_clause}
+        GROUP BY department
+        ORDER BY total_proposed DESC
+    ''', params).fetchall()
+
+    departments = []
+    proposed = []
+    enrolled = []
+    completed = []
+    pending = []
+
+    for r in rows:
+        departments.append(r['department'])
+        proposed.append(r['total_proposed'])
+        enrolled.append(r['enrolled'])
+        completed.append(r['completed'])
+        pending.append(r['pending_review'])
+
+    total_all_proposed = sum(proposed)
+    total_all_enrolled = sum(enrolled)
+    total_all_completed = sum(completed)
+
+    conn.close()
+    return jsonify({
+        "can_view_graphs": can_view_graphs,
+        "departments": departments,
+        "proposed": proposed,
+        "enrolled": enrolled,
+        "completed": completed,
+        "pending": pending,
+        "total_proposed": total_all_proposed,
+        "total_enrolled": total_all_enrolled,
+        "total_completed": total_all_completed
+    })
+
+@dashboard_bp.route('/api/department_nominations', methods=['GET', 'POST'])
+def manage_department_nominations():
+    conn = get_db()
+    cursor = conn.cursor()
+
+    if request.method == 'POST':
+        # API integration endpoint to ingest proposal(s) from external department system
+        payload = request.get_json(silent=True) or {}
+        records = payload if isinstance(payload, list) else (payload.get('proposals') or payload.get('data') or [payload])
+        inserted = 0
+        for data in records:
+            emp_no = str(data.get('emp_no') or data.get('EMP_NO') or '').strip().upper()
+            emp_name = str(data.get('emp_name') or data.get('EMP_NAME') or '').strip()
+            if not emp_no and not emp_name:
+                continue
+            matched = cursor.execute("SELECT id, working_area, designation, hierarchy_role FROM employees WHERE UPPER(emp_no) = ?", (emp_no,)).fetchone()
+            emp_id = (matched['id'] if isinstance(matched, dict) else matched[0]) if matched else None
+            department = data.get('department') or (matched['working_area'] if isinstance(matched, dict) else matched[1] if matched else 'GD')
+            designation = data.get('designation') or (matched['designation'] if isinstance(matched, dict) else matched[2] if matched else '')
+            h_role = (matched['hierarchy_role'] if isinstance(matched, dict) else matched[3]) if matched else ''
+            default_cat = 'TPS Advance' if h_role in TPS_ADVANCE_ROLES else 'TPS Basics'
+            proposed_level = data.get('proposed_level') or default_cat
+            justification = data.get('justification', 'API Department Proposal')
+            nominated_by = data.get('nominated_by', 'External API')
+            status = data.get('status', 'Proposed')
+            batch_code = data.get('batch_code', '-')
+
+            cursor.execute('''
+                INSERT INTO department_nominations (
+                    emp_id, emp_no, emp_name, department, designation, proposed_level,
+                    nominated_by, nomination_date, justification, status, batch_code
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', (emp_id, emp_no, emp_name, department, designation, proposed_level, nominated_by, datetime.now().strftime('%Y-%m-%d'), justification, status, batch_code))
+            inserted += 1
+        conn.commit()
+        conn.close()
+        return jsonify({"success": True, "inserted": inserted})
+
+    # GET: Query nominations (scoped to subordinates if supervisor is not Admin)
+    dept = request.args.get('department')
+    status = request.args.get('status')
+    search = request.args.get('search')
+    supervisor = request.args.get('supervisor') or request.args.get('emp_no')
+
+    query = 'SELECT * FROM department_nominations WHERE 1=1'
+    params = []
+
+    if supervisor:
+        sup_clean = str(supervisor).strip().upper()
+        sup_emp = cursor.execute('SELECT emp_no, hierarchy_role FROM employees WHERE UPPER(emp_no) = ?', (sup_clean,)).fetchone()
+        s_role = (sup_emp['hierarchy_role'] if isinstance(sup_emp, dict) else sup_emp[1]) if sup_emp else None
+        if not is_tps_admin_user(s_role, sup_clean):
+            u_emp = sup_emp['emp_no'] if isinstance(sup_emp, dict) else (sup_emp[0] if sup_emp else sup_clean)
+            allowed = [u_emp] + get_subordinate_emp_nos(cursor, u_emp)
+            placeholders = ','.join(['?'] * len(allowed))
+            query += f' AND UPPER(emp_no) IN ({placeholders})'
+            params.extend([x.upper() for x in allowed])
+
+    if dept and dept != 'ALL':
+        query += ' AND department = ?'
+        params.append(dept)
+    if status and status != 'ALL':
+        query += ' AND status = ?'
+        params.append(status)
+    if search:
+        query += ' AND (UPPER(emp_name) LIKE ? OR UPPER(emp_no) LIKE ? OR UPPER(justification) LIKE ?)'
+        sq = f'%{search.upper()}%'
+        params.extend([sq, sq, sq])
+
+    query += ' ORDER BY id DESC'
+    rows = cursor.execute(query, params).fetchall()
+    nominations = [dict(r) for r in rows]
+    conn.close()
+    return jsonify(nominations)
+
+@dashboard_bp.route('/api/promotion_readiness/<int:emp_id>')
+def check_promotion_readiness(emp_id):
+    import math
+    conn = get_db()
+    cursor = conn.cursor()
+    emp = cursor.execute('SELECT * FROM employees WHERE id = ?', (emp_id,)).fetchone()
+    if not emp:
+        conn.close()
+        return jsonify({"error": "Not found"}), 404
+    emp = dict(emp)
+
+    # Sync Kaizen metrics directly from kaizen_requests (supports APPVD & 50% of proposed rule)
+    eno = str(emp.get('emp_no') or '').strip().upper()
+    eno_variants = sorted({eno, eno.lstrip('0') or '0', eno.zfill(5)} if eno.isdigit() else {eno})
+    ph = ','.join(['?'] * len(eno_variants))
+    emp_kaizens = [
+        dict(r) for r in cursor.execute(
+            f"SELECT status, COALESCE(points, 0) AS points FROM kaizen_requests WHERE emp_id = ? OR UPPER(COALESCE(emp_no, '')) IN ({ph})",
+            [emp_id] + eno_variants
+        ).fetchall()
+    ]
+    if emp_kaizens:
+        proposed_count = len(emp_kaizens)
+        appvd_count = sum(1 for k in emp_kaizens if str(k.get('status') or '').strip().upper() in APPROVED_KAIZEN_STATUSES)
+    else:
+        proposed_count = int(emp.get('kaizens_submitted') or 0)
+        appvd_count = int(emp.get('kaizens_approved') or 0)
+
+    req_kaizens = math.ceil(proposed_count * 0.5) if proposed_count > 0 else 1
+    met_kaizens = (proposed_count > 0 and appvd_count >= req_kaizens)
+    pct_appvd = round((appvd_count / proposed_count) * 100, 1) if proposed_count > 0 else 0.0
+    kaizen_gap_entry = {
+        "item": "Approved Shop-Floor Kaizens (50% of Proposed)",
+        "required": f">= {req_kaizens} APPVD (50% of {proposed_count})" if proposed_count > 0 else "Propose Kaizens & >= 50% APPVD",
+        "actual": f"{appvd_count} / {proposed_count} APPVD ({pct_appvd}%)",
+        "met": met_kaizens
+    }
+
+    target_level = emp['target_level']
+    gaps = []
+    eligibility = "Eligible"
+
+    if target_level == 2: # Practitioner
+        if emp['training_status'] < 2:
+            gaps.append({"item": "TPS Intermediate Training", "required": "Completed (100%)", "actual": "Pending", "met": False})
+        else:
+            gaps.append({"item": "TPS Intermediate Training", "required": "Completed (100%)", "actual": "Completed", "met": True})
+
+        if emp['post_test_score'] < 70:
+            gaps.append({"item": "Post-Training Test Score", "required": ">= 70%", "actual": f"{emp['post_test_score']}%", "met": False})
+        else:
+            gaps.append({"item": "Post-Training Test Score", "required": ">= 70%", "actual": f"{emp['post_test_score']}%", "met": True})
+
+        if emp['assignment_status'] < 2:
+            gaps.append({"item": "Action Learning (KOMARIGOTO & 21 KVP)", "required": "Submitted & Verified", "actual": "Not Submitted", "met": False})
+        else:
+            gaps.append({"item": "Action Learning (KOMARIGOTO & 21 KVP)", "required": "Submitted & Verified", "actual": "Submitted", "met": True})
+
+        if emp['presentation_mgr'] < 2 or emp['presentation_vp'] < 2:
+            gaps.append({"item": "Board Presentation to MGR & VP", "required": "Completed", "actual": "Pending Leadership Review", "met": False})
+        else:
+            gaps.append({"item": "Board Presentation to MGR & VP", "required": "Completed", "actual": "Completed", "met": True})
+
+        gaps.append(kaizen_gap_entry)
+
+    elif target_level == 3: # Champion / Adv Practitioner
+        if emp['practitioner_certified'] == 0:
+            gaps.append({"item": "TPS Practitioner Certification", "required": "Certified", "actual": "Not Certified", "met": False})
+        else:
+            gaps.append({"item": "TPS Practitioner Certification", "required": "Certified", "actual": "Certified", "met": True})
+
+        if emp['jishuken_1'] == 0:
+            gaps.append({"item": "Jishuken-1 Participation", "required": "Completed", "actual": "Pending", "met": False})
+        else:
+            gaps.append({"item": "Jishuken-1 Participation", "required": "Completed", "actual": "Completed", "met": True})
+
+        if emp['jishuken_2'] == 0:
+            gaps.append({"item": "Jishuken-2 Participation", "required": "Completed", "actual": "Pending", "met": False})
+        else:
+            gaps.append({"item": "Jishuken-2 Participation", "required": "Completed", "actual": "Completed", "met": True})
+
+        if emp['champion_eval'] < 80:
+            gaps.append({"item": "Master Trainer Evaluation", "required": ">= 80%", "actual": f"{emp['champion_eval']}%", "met": False})
+        else:
+            gaps.append({"item": "Master Trainer Evaluation", "required": ">= 80%", "actual": f"{emp['champion_eval']}%", "met": True})
+
+        gaps.append(kaizen_gap_entry)
+
+    unmet_count = sum(1 for g in gaps if not g['met'])
+    if unmet_count == 0:
+        eligibility = "Eligible for Promotion / Level Upgrade"
+        status_color = "emerald"
+    elif unmet_count <= 2:
+        eligibility = "Partially Eligible (Action Plan Required)"
+        status_color = "amber"
+    else:
+        eligibility = "Not Eligible (Major Gaps Pending)"
+        status_color = "rose"
+
+    conn.close()
+    return jsonify({
+        "employee": {
+            "id": emp['id'],
+            "name": emp['name'],
+            "emp_no": emp['emp_no'],
+            "hierarchy_role": emp['hierarchy_role'],
+            "current_level": emp['current_level']
+        },
+        "eligible_for_promotion": unmet_count == 0,
+        "emp_name": emp['name'],
+        "emp_no": emp['emp_no'],
+        "current_level": emp['current_level'],
+        "target_level": target_level,
+        "eligibility_status": eligibility,
+        "status_color": status_color,
+        "gaps": gaps
+    })
+

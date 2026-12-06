@@ -1,0 +1,1237 @@
+import os
+import json
+import time
+import math
+import random
+from datetime import datetime, timedelta
+from flask import Blueprint, current_app, render_template, jsonify, request
+import config
+from init_db import upgrade_and_seed_hierarchy, ensure_app_schema
+from emp_sync import (
+    sync_employees_data,
+    fetch_and_sync_from_api,
+    resolve_unknown_employee_from_api,
+    ensure_sync_columns
+)
+from kaizen_sync import (
+    sync_kaizens_data,
+    fetch_and_sync_kaizens_from_api,
+    APPROVED_KAIZEN_STATUSES
+)
+from core import (
+    BASE_DIR, UPLOAD_FOLDER, UPLOAD_AVATAR_FOLDER, get_db,
+    TPS_BASIC_ROLES, TPS_ADVANCE_ROLES, TPS_ELIGIBLE_ROLES,
+    ADMIN_ROLES, ADMIN_EMP_NOS, is_tps_admin_user,
+    is_emp_basic_certified, is_emp_advance_certified,
+    PLANT_MAP_ZONES, map_working_area_to_zone,
+    DEPT_GROUPS, map_working_area_to_dept_group,
+    get_subordinate_emp_nos, KVP_MASTER, HIERARCHY_CONFIG
+)
+
+batches_kaizen_bp = Blueprint('batches_kaizen_bp', __name__)
+
+@batches_kaizen_bp.route('/api/komarigoto', methods=['GET', 'POST'])
+def add_komarigoto():
+    if request.method == 'GET':
+        supervisor = request.args.get('supervisor') or request.args.get('emp_no')
+        conn = get_db()
+        ensure_app_schema(conn)
+        cursor = conn.cursor()
+
+        # Auto-sync any linked problems whose Kaizen Control Number is now Approved
+        pending_linked = cursor.execute(
+            "SELECT id, kaizen_control_no, status FROM komarigoto WHERE kaizen_control_no IS NOT NULL AND kaizen_control_no != '' AND status != 'Completed'"
+        ).fetchall()
+        if pending_linked:
+            appvd_ctrls = {
+                str(dict(r).get('control_no') or '').strip().upper()
+                for r in cursor.execute("SELECT control_no, status FROM kaizen_requests").fetchall()
+                if str(dict(r).get('status') or '').strip().upper() in APPROVED_KAIZEN_STATUSES
+            }
+            updated_any = False
+            for pk in pending_linked:
+                pd = dict(pk)
+                if str(pd.get('kaizen_control_no') or '').strip().upper() in appvd_ctrls:
+                    cursor.execute("UPDATE komarigoto SET status = 'Completed' WHERE id = ?", (pd['id'],))
+                    updated_any = True
+            if updated_any:
+                conn.commit()
+
+        sql = """
+            SELECT k.*, e.name AS emp_name, e.emp_no AS emp_no, e.working_area AS working_area, e.hierarchy_role AS hierarchy_role
+            FROM komarigoto k
+            LEFT JOIN employees e ON k.emp_id = e.id
+            WHERE 1=1
+        """
+        params = []
+        if supervisor:
+            sup_clean = str(supervisor).strip()
+            user_row = cursor.execute(
+                "SELECT emp_no, hierarchy_role FROM employees WHERE UPPER(emp_no) = ?",
+                (sup_clean.upper(),)
+            ).fetchone()
+            u_role = (user_row['hierarchy_role'] if isinstance(user_row, dict) else user_row[1]) if user_row else None
+            if not is_tps_admin_user(u_role, sup_clean):
+                u_emp = user_row['emp_no'] if isinstance(user_row, dict) else (user_row[0] if user_row else sup_clean)
+                allowed = [u_emp] + get_subordinate_emp_nos(cursor, u_emp)
+                placeholders = ','.join(['?'] * len(allowed))
+                sql += f" AND e.emp_no IN ({placeholders})"
+                params.extend(allowed)
+        sql += " ORDER BY k.id DESC"
+        rows = [dict(r) for r in cursor.execute(sql, params).fetchall()]
+        conn.close()
+        return jsonify(rows)
+
+    data = request.get_json(silent=True) or {}
+    emp_id = data.get('emp_id')
+    challenge = data.get('challenge')
+    category = data.get('category', 'P')
+    current_cond = data.get('current_condition', '')
+    target_cond = data.get('target_condition', '')
+    impact = data.get('impact', '')
+    priority = int(data.get('priority', 1))
+    viewpoints = data.get('viewpoints_21', '')
+    countermeasures = data.get('countermeasures', '')
+    feasibility = data.get('feasibility', 'Feasible')
+    unfeasible_reason = data.get('unfeasible_reason', '')
+    status = (data.get('status') or 'Not Started').strip()
+    if status not in ('Not Started', 'UnderProgress', 'Completed'):
+        status = 'Not Started'
+    kaizen_ctrl = str(data.get('kaizen_control_no') or '').strip().upper()
+
+    conn = get_db()
+    ensure_app_schema(conn)
+    cursor = conn.cursor()
+
+    if status == 'Completed':
+        if not kaizen_ctrl:
+            conn.close()
+            return jsonify({"error": "Kaizen Control Number is required to mark status as Completed."}), 400
+        k_row = cursor.execute(
+            "SELECT control_no, status FROM kaizen_requests WHERE UPPER(control_no) = ?",
+            (kaizen_ctrl,)
+        ).fetchone()
+        if not k_row:
+            conn.close()
+            return jsonify({"error": f"Kaizen Control Number '{kaizen_ctrl}' not found in Kaizen records."}), 400
+        k_st = str((dict(k_row).get('status') or '')).strip().upper()
+        if k_st not in APPROVED_KAIZEN_STATUSES:
+            status = 'UnderProgress'
+
+    cursor.execute('''
+        INSERT INTO komarigoto (
+            emp_id, challenge, category, current_condition, target_condition,
+            impact, priority, viewpoints_21, countermeasures, feasibility, unfeasible_reason, status, kaizen_control_no
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ''', (emp_id, challenge, category, current_cond, target_cond, impact, priority, viewpoints, countermeasures, feasibility, unfeasible_reason, status, kaizen_ctrl or None))
+
+    cursor.execute('UPDATE employees SET assignment_status = 2 WHERE id = ? AND assignment_status < 2', (emp_id,))
+    conn.commit()
+    new_id = cursor.lastrowid
+    conn.close()
+    return jsonify({"success": True, "id": new_id, "status": status})
+
+
+@batches_kaizen_bp.route('/api/komarigoto/<int:kom_id>/status', methods=['POST'])
+def update_komarigoto_status(kom_id):
+    data = request.get_json(silent=True) or {}
+    new_status = str(data.get('status') or '').strip()
+    kaizen_ctrl = str(data.get('kaizen_control_no') or '').strip().upper()
+
+    if new_status not in ('Not Started', 'UnderProgress', 'Completed'):
+        return jsonify({"error": "Status must be 'Not Started', 'UnderProgress', or 'Completed'."}), 400
+
+    conn = get_db()
+    ensure_app_schema(conn)
+    cursor = conn.cursor()
+    existing = cursor.execute("SELECT * FROM komarigoto WHERE id = ?", (kom_id,)).fetchone()
+    if not existing:
+        conn.close()
+        return jsonify({"error": "Problem record not found"}), 404
+
+    ex_dict = dict(existing)
+    final_ctrl = kaizen_ctrl or str(ex_dict.get('kaizen_control_no') or '').strip().upper()
+    message = f"Status updated to {new_status}."
+
+    if new_status == 'Completed':
+        if not final_ctrl:
+            conn.close()
+            return jsonify({"error": "Please enter the Kaizen Control Number to mark as Completed."}), 400
+        k_row = cursor.execute(
+            "SELECT control_no, status FROM kaizen_requests WHERE UPPER(control_no) = ?",
+            (final_ctrl,)
+        ).fetchone()
+        if not k_row:
+            conn.close()
+            return jsonify({"error": f"Kaizen Control Number '{final_ctrl}' not found in Kaizen data."}), 400
+        k_st = str(dict(k_row).get('status') or '').strip().upper()
+        if k_st not in APPROVED_KAIZEN_STATUSES:
+            new_status = 'UnderProgress'
+            message = f"Kaizen {final_ctrl} is currently '{k_st}'. Linked to problem — status will automatically change to Completed once Approved in Kaizen data."
+
+    cursor.execute(
+        "UPDATE komarigoto SET status = ?, kaizen_control_no = ? WHERE id = ?",
+        (new_status, final_ctrl or None, kom_id)
+    )
+    conn.commit()
+    conn.close()
+    return jsonify({"success": True, "id": kom_id, "status": new_status, "kaizen_control_no": final_ctrl, "message": message})
+
+
+@batches_kaizen_bp.route('/api/training_batches', methods=['GET', 'POST'])
+def manage_training_batches():
+    conn = get_db()
+    ensure_app_schema(conn)
+    cursor = conn.cursor()
+
+    if request.method == 'POST':
+        auth_role = request.headers.get('X-User-Role')
+        auth_emp_no = request.headers.get('X-User-Emp-No')
+        data = request.get_json(silent=True) or {}
+        auth_role = auth_role or data.get('user_role')
+        auth_emp_no = auth_emp_no or data.get('user_emp_no')
+
+        # Verify Admin permission from DB too
+        resolved_admin_name = data.get('created_by') or 'TPS Coordinator'
+        if auth_emp_no:
+            admin_row = cursor.execute('SELECT name, hierarchy_role FROM employees WHERE UPPER(emp_no) = ?', (str(auth_emp_no).upper(),)).fetchone()
+            if admin_row:
+                auth_role = admin_row['hierarchy_role'] if isinstance(admin_row, dict) else admin_row[1]
+                resolved_admin_name = admin_row['name'] if isinstance(admin_row, dict) else admin_row[0]
+
+        if not is_tps_admin_user(auth_role, auth_emp_no):
+            conn.close()
+            return jsonify({"success": False, "error": "Access Denied: Only TPS Coordinator (Admin) can schedule training batches."}), 403
+
+        category = str(data.get('category', 'TPS Basics')).strip()
+        if category not in ('TPS Basics', 'TPS Advance'):
+            conn.close()
+            return jsonify({"success": False, "error": "Category must be either 'TPS Basics' or 'TPS Advance'."}), 400
+
+        eligible_roles = TPS_BASIC_ROLES if category == 'TPS Basics' else TPS_ADVANCE_ROLES
+
+        batch_name = str(data.get('batch_name') or '').strip()
+        module_name = str(data.get('module_name') or batch_name or f'{category} Training Session').strip()
+        batch_name = batch_name or module_name
+        venue = str(data.get('venue') or '').strip()
+        trainer_name = str(data.get('trainer_name') or resolved_admin_name).strip()
+        start_date = str(data.get('start_date') or '').strip()
+        end_date = str(data.get('end_date') or start_date).strip()
+        start_time = str(data.get('start_time') or '09:00').strip()
+        end_time = str(data.get('end_time') or '17:00').strip()
+        capacity = int(data.get('capacity') or 25)
+        session_topic = str(data.get('session_topic') or module_name).strip()
+
+        if not start_date or not venue:
+            conn.close()
+            return jsonify({"success": False, "error": "Date and Venue are required to schedule a training batch."}), 400
+
+        raw_code = str(data.get('batch_code') or '').strip().upper()
+        if not raw_code:
+            prefix = 'TPS-BAS' if category == 'TPS Basics' else 'TPS-ADV'
+            cnt_row = cursor.execute(
+                'SELECT COUNT(*) FROM training_batches'
+                ).fetchone()
+            count_val = 0
+            if cnt_row:
+                count_val = (
+                    cnt_row[0]
+                    if not isinstance(cnt_row, dict)
+                    else list(cnt_row.values())[0]) or 0
+                seq = count_val + 1
+                raw_code = f"{prefix}-{start_date.replace('-', '')}-{str(seq).zfill(2)}"
+
+        # Prevent duplicate batch_code
+        existing_b = cursor.execute('SELECT id FROM training_batches WHERE UPPER(batch_code) = ?', (raw_code,)).fetchone()
+        if existing_b:
+            raw_code = f"{raw_code}-{random.randint(10, 99)}"
+
+        selected_emp_nos = data.get('emp_nos') or []
+        selected_emp_ids = data.get('emp_ids') or []
+
+        # Validate & load eligible trainees
+        trainee_rows = []
+        if selected_emp_nos:
+            ph = ','.join(['?'] * len(selected_emp_nos))
+            trainee_rows = cursor.execute(
+                f'SELECT id, emp_no, name, working_area, hierarchy_role, training_status FROM employees WHERE UPPER(emp_no) IN ({ph})',
+                [str(x).strip().upper() for x in selected_emp_nos]
+            ).fetchall()
+        elif selected_emp_ids:
+            ph = ','.join(['?'] * len(selected_emp_ids))
+            trainee_rows = cursor.execute(
+                f'SELECT id, emp_no, name, working_area, hierarchy_role, training_status FROM employees WHERE id IN ({ph})',
+                [int(x) for x in selected_emp_ids]
+            ).fetchall()
+
+        valid_trainees = []
+        invalid_names = []
+        for tr in trainee_rows:
+            td = dict(tr)
+            if td['hierarchy_role'] in eligible_roles:
+                valid_trainees.append(td)
+            else:
+                invalid_names.append(f"{td['name']} ({td['hierarchy_role']})")
+
+        if invalid_names:
+            conn.close()
+            return jsonify({
+                "success": False,
+                "error": f"Role eligibility mismatch for {category} ({'/'.join(eligible_roles)} only): {', '.join(invalid_names[:5])}"
+            }), 400
+
+        level_name = 'TPS Basics (AE & TL)' if category == 'TPS Basics' else 'TPS Advance (GL, AM & DM)'
+        now_iso = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+
+        cursor.execute('''
+            INSERT INTO training_batches (
+                batch_code, batch_name, category, level_name, module_name, trainer_name,
+                venue, start_date, end_date, start_time, end_time,
+                capacity, enrolled_count, status, created_by, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ''', (
+            raw_code, batch_name, category, level_name, module_name, trainer_name,
+            venue, start_date, end_date, start_time, end_time,
+            capacity, len(valid_trainees), 'Scheduled', resolved_admin_name, now_iso
+        ))
+        conn.commit()
+
+        created_batch = cursor.execute(
+            'SELECT * FROM training_batches WHERE batch_code = ?',(raw_code,)).fetchone()
+        if not created_batch:
+            conn.close()
+            return jsonify({"success": False,"error": "Failed to create batch"}), 500
+        batch_id = (
+            created_batch['id']
+            if isinstance(created_batch, dict)
+            else created_batch[0])
+
+        session_dates = _expand_session_dates(start_date, end_date)
+        time_label = f"{start_time} - {end_time}"
+        topic_with_time = f"{session_topic} ({time_label})"
+
+        for tr in valid_trainees:
+            if not tr:
+                continue
+            cursor.execute('''
+                INSERT OR IGNORE INTO batch_enrollments (
+                    batch_id, batch_code, emp_id, emp_no, emp_name, hierarchy_role,
+                    working_area, category, completion_status, enrolled_by, enrolled_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Enrolled', ?, ?)
+            ''', (batch_id, raw_code, tr['id'], tr['emp_no'], tr['name'], tr.get['hierarchy_role'], tr.get['working_area'], category, resolved_admin_name, now_iso))
+
+            for s_date in session_dates:
+                cursor.execute('''
+                    INSERT INTO training_attendance (
+                        batch_id, batch_code, emp_id, emp_no, emp_name, department,
+                        session_date, session_topic, status, marked_by, marked_at, remarks
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?, ?, ?)
+                ''', (batch_id, raw_code, tr['id'], tr['emp_no'], tr['name'], tr['working_area'] or 'GD', s_date, topic_with_time, resolved_admin_name, now_iso, f'Venue: {venue}'))
+
+            if (tr.get('training_status') or 0) < 1:
+                cursor.execute('UPDATE employees SET training_status = 1 WHERE id = ?', (tr['id'],))
+
+            cursor.execute(
+                "UPDATE department_nominations SET status = 'Enrolled in Batch', batch_code = ? WHERE UPPER(emp_no) = ? AND status = 'Proposed'",
+                (raw_code, str(tr['emp_no']).upper())
+            )
+
+        _sync_batch_counts(cursor, batch_id, raw_code)
+        conn.commit()
+        conn.close()
+        return jsonify({
+            "success": True,
+            "batch": dict(created_batch),
+            "enrolled_count": len(valid_trainees),
+            "session_dates": session_dates,
+            "message": f"Batch {raw_code} ({category}) scheduled with {len(valid_trainees)} trainees!"
+        })
+
+    # GET batches list
+    viewer_emp_no = request.args.get('viewer_emp_no')
+    rows = cursor.execute('SELECT * FROM training_batches ORDER BY start_date DESC, id DESC').fetchall()
+    batches = []
+
+    enrolled_codes = set()
+    if viewer_emp_no:
+        v_up = str(viewer_emp_no).strip().upper()
+        erows = cursor.execute(
+            "SELECT DISTINCT batch_code FROM batch_enrollments WHERE UPPER(emp_no) = ? UNION SELECT DISTINCT batch_code FROM training_attendance WHERE UPPER(emp_no) = ?",
+            (v_up, v_up)
+        ).fetchall()
+        for er in erows:
+            bc = er['batch_code'] if isinstance(er, dict) else er[0]
+            if bc:
+                enrolled_codes.add(str(bc).upper())
+
+    for r in rows:
+        b = dict(r)
+        bc = b.get('batch_code') or ''
+        bid = b.get('id')
+        ecnt_row = cursor.execute('SELECT COUNT(*) FROM batch_enrollments WHERE batch_id = ? OR batch_code = ?', (bid, bc)).fetchone()
+        ecnt = (ecnt_row[0] if not isinstance(ecnt_row, dict) else list(ecnt_row.values())[0]) if ecnt_row else 0
+        if ecnt == 0:
+            ecnt_row2 = cursor.execute('SELECT COUNT(DISTINCT emp_id) FROM training_attendance WHERE batch_id = ? OR batch_code = ?', (bid, bc)).fetchone()
+            ecnt = (ecnt_row2[0] if not isinstance(ecnt_row2, dict) else list(ecnt_row2.values())[0]) if ecnt_row2 else 0
+
+        cert_row = cursor.execute("SELECT COUNT(*) FROM batch_enrollments WHERE (batch_id = ? OR batch_code = ?) AND completion_status = 'Certified'", (bid, bc)).fetchone()
+        cert_cnt = (cert_row[0] if not isinstance(cert_row, dict) else list(cert_row.values())[0]) if cert_row else 0
+
+        sess_row = cursor.execute("SELECT COUNT(DISTINCT session_date) FROM training_attendance WHERE batch_id = ? OR batch_code = ?", (bid, bc)).fetchone()
+        sess_cnt = (sess_row[0] if not isinstance(sess_row, dict) else list(sess_row.values())[0]) if sess_row else 0
+
+        b['enrolled_count'] = ecnt
+        b['certified_count'] = cert_cnt
+        b['sessions_count'] = sess_cnt
+        b['is_viewer_enrolled'] = bc.upper() in enrolled_codes
+        batches.append(b)
+
+    conn.close()
+    return jsonify(batches)
+
+@batches_kaizen_bp.route('/api/training_batches/<batch_identifier>', methods=['DELETE'])
+def delete_training_batch(batch_identifier):
+    conn = get_db()
+    ensure_app_schema(conn)
+    cursor = conn.cursor()
+    auth_role = request.headers.get('X-User-Role')
+    auth_emp_no = request.headers.get('X-User-Emp-No')
+    if auth_emp_no:
+        ar = cursor.execute('SELECT hierarchy_role FROM employees WHERE UPPER(emp_no) = ?', (str(auth_emp_no).upper(),)).fetchone()
+        if ar:
+            auth_role = ar['hierarchy_role'] if isinstance(ar, dict) else ar[0]
+    if not is_tps_admin_user(auth_role, auth_emp_no):
+        conn.close()
+        return jsonify({"success": False, "error": "Access Denied: Only Admin can delete batches."}), 403
+
+    batch = _get_batch_row(cursor, batch_identifier)
+    if not batch:
+        conn.close()
+        return jsonify({"success": False, "error": "Batch not found"}), 404
+
+    cursor.execute('DELETE FROM training_attendance WHERE batch_id = ? OR batch_code = ?', (batch['id'], batch['batch_code']))
+    cursor.execute('DELETE FROM batch_enrollments WHERE batch_id = ? OR batch_code = ?', (batch['id'], batch['batch_code']))
+    cursor.execute('DELETE FROM training_batches WHERE id = ?', (batch['id'],))
+    conn.commit()
+    conn.close()
+    return jsonify({"success": True, "message": f"Batch {batch['batch_code']} deleted."})
+
+@batches_kaizen_bp.route('/api/training_batches/<batch_identifier>/members', methods=['GET', 'POST'])
+def manage_batch_members(batch_identifier):
+    conn = get_db()
+    ensure_app_schema(conn)
+    cursor = conn.cursor()
+    batch = _get_batch_row(cursor, batch_identifier)
+
+    if request.method == 'POST':
+        auth_role = request.headers.get('X-User-Role')
+        auth_emp_no = request.headers.get('X-User-Emp-No')
+        data = request.get_json(silent=True) or {}
+        auth_role = auth_role or data.get('user_role')
+        auth_emp_no = auth_emp_no or data.get('user_emp_no')
+        admin_name = data.get('enrolled_by') or 'TPS Coordinator'
+        if auth_emp_no:
+            ar = cursor.execute('SELECT name, hierarchy_role FROM employees WHERE UPPER(emp_no) = ?', (str(auth_emp_no).upper(),)).fetchone()
+            if ar:
+                auth_role = ar['hierarchy_role'] if isinstance(ar, dict) else ar[1]
+                admin_name = ar['name'] if isinstance(ar, dict) else ar[0]
+
+        if not is_tps_admin_user(auth_role, auth_emp_no):
+            conn.close()
+            return jsonify({"success": False, "error": "Access Denied: Only TPS Coordinator (Admin) can add batch trainees."}), 403
+
+        if not batch:
+            conn.close()
+            return jsonify({"success": False, "error": "Batch not found"}), 404
+
+        category = batch.get('category') or 'TPS Basics'
+        eligible_roles = TPS_BASIC_ROLES if category == 'TPS Basics' else TPS_ADVANCE_ROLES
+        emp_nos = data.get('emp_nos') or []
+        emp_ids = data.get('emp_ids') or []
+
+        trainee_rows = []
+        if emp_nos:
+            ph = ','.join(['?'] * len(emp_nos))
+            trainee_rows = cursor.execute(
+                f'SELECT id, emp_no, name, working_area, hierarchy_role, training_status FROM employees WHERE UPPER(emp_no) IN ({ph})',
+                [str(x).strip().upper() for x in emp_nos]
+            ).fetchall()
+        elif emp_ids:
+            ph = ','.join(['?'] * len(emp_ids))
+            trainee_rows = cursor.execute(
+                f'SELECT id, emp_no, name, working_area, hierarchy_role, training_status FROM employees WHERE id IN ({ph})',
+                [int(x) for x in emp_ids]
+            ).fetchall()
+
+        valid_trainees = []
+        invalid_names = []
+        for tr in trainee_rows:
+            td = dict(tr)
+            if td['hierarchy_role'] in eligible_roles:
+                valid_trainees.append(td)
+            else:
+                invalid_names.append(f"{td['name']} ({td['hierarchy_role']})")
+
+        if invalid_names:
+            conn.close()
+            return jsonify({
+                "success": False,
+                "error": f"Ineligible roles for {category} ({'/'.join(eligible_roles)} only): {', '.join(invalid_names[:5])}"
+            }), 400
+
+        # Gather existing session dates for batch
+        sess_rows = cursor.execute(
+            'SELECT DISTINCT session_date, session_topic FROM training_attendance WHERE batch_id = ? OR batch_code = ? ORDER BY session_date ASC',
+            (batch['id'], batch['batch_code'])
+        ).fetchall()
+        sessions = [(s['session_date'] if isinstance(s, dict) else s[0], s['session_topic'] if isinstance(s, dict) else s[1]) for s in sess_rows]
+        if not sessions:
+            s_dates = _expand_session_dates(batch.get('start_date'), batch.get('end_date'))
+            topic = f"{batch.get('module_name') or batch.get('batch_name') or category} ({batch.get('start_time') or '09:00'} - {batch.get('end_time') or '17:00'})"
+            sessions = [(sd, topic) for sd in s_dates]
+
+        now_iso = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        added = 0
+        for tr in valid_trainees:
+            exists_e = cursor.execute(
+                'SELECT id FROM batch_enrollments WHERE batch_code = ? AND emp_no = ?',
+                (batch['batch_code'], tr['emp_no'])
+            ).fetchone()
+            if not exists_e:
+                cursor.execute('''
+                    INSERT INTO batch_enrollments (
+                        batch_id, batch_code, emp_id, emp_no, emp_name, hierarchy_role,
+                        working_area, category, completion_status, enrolled_by, enrolled_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Enrolled', ?, ?)
+                ''', (batch['id'], batch['batch_code'], tr['id'], tr['emp_no'], tr['name'], tr['hierarchy_role'], tr['working_area'], category, admin_name, now_iso))
+                added += 1
+
+            for s_date, s_topic in sessions:
+                exists_a = cursor.execute(
+                    'SELECT id FROM training_attendance WHERE batch_code = ? AND emp_no = ? AND session_date = ?',
+                    (batch['batch_code'], tr['emp_no'], s_date)
+                ).fetchone()
+                if not exists_a:
+                    cursor.execute('''
+                        INSERT INTO training_attendance (
+                            batch_id, batch_code, emp_id, emp_no, emp_name, department,
+                            session_date, session_topic, status, marked_by, marked_at, remarks
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?, ?, ?)
+                    ''', (batch['id'], batch['batch_code'], tr['id'], tr['emp_no'], tr['name'], tr['working_area'] or 'GD', s_date, s_topic, admin_name, now_iso, f"Venue: {batch.get('venue') or ''}"))
+
+            if (tr.get('training_status') or 0) < 1:
+                cursor.execute('UPDATE employees SET training_status = 1 WHERE id = ?', (tr['id'],))
+            cursor.execute(
+                "UPDATE department_nominations SET status = 'Enrolled in Batch', batch_code = ? WHERE UPPER(emp_no) = ? AND status = 'Proposed'",
+                (batch['batch_code'], str(tr['emp_no']).upper())
+            )
+
+        total_now = _sync_batch_counts(cursor, batch['id'], batch['batch_code'])
+        conn.commit()
+        conn.close()
+        return jsonify({"success": True, "added_count": added, "enrolled_count": total_now})
+
+    # GET members of batch
+    b_id = batch['id'] if batch else batch_identifier
+    b_code = batch['batch_code'] if batch else str(batch_identifier)
+
+    rows = cursor.execute('''
+        SELECT e.id, e.emp_no, e.name, e.designation, e.working_area, e.hierarchy_role,
+               e.hierarchy_rank, e.avatar, e.boss_name,
+               e.practitioner_certified, e.champion_certified,
+               COALESCE(e.tps_basic_certified, 0) as tps_basic_certified,
+               COALESCE(e.tps_advance_certified, 0) as tps_advance_certified,
+               MAX(COALESCE(be.completion_status, 'Enrolled')) as completion_status,
+               COUNT(ta.id) as total_sessions,
+               SUM(CASE WHEN ta.status = 'Present' THEN 1 ELSE 0 END) as attended_sessions
+        FROM batch_enrollments be
+        JOIN employees e ON be.emp_id = e.id
+        LEFT JOIN training_attendance ta ON (ta.emp_id = e.id AND (ta.batch_id = ? OR ta.batch_code = ?))
+        WHERE be.batch_id = ? OR be.batch_code = ?
+        GROUP BY e.id, e.emp_no, e.name, e.designation, e.working_area, e.hierarchy_role,
+                 e.hierarchy_rank, e.avatar, e.boss_name, e.practitioner_certified,
+                 e.champion_certified, e.tps_basic_certified, e.tps_advance_certified
+        ORDER BY e.hierarchy_rank ASC, e.name ASC
+    ''', (b_id, b_code, b_id, b_code)).fetchall()
+
+    members = []
+    for r in rows:
+        d = dict(r)
+        d['batch_code'] = b_code
+        d['attendance_pct'] = round((d['attended_sessions'] / d['total_sessions'] * 100), 1) if d['total_sessions'] > 0 else 0.0
+        d['is_eligible'] = d['attendance_pct'] >= 80.0
+        d['is_basic_certified'] = is_emp_basic_certified(d)
+        d['is_advance_certified'] = is_emp_advance_certified(d)
+        members.append(d)
+
+    # Fallback if attendance rows existed without batch_enrollments
+    if not members:
+        att_rows = cursor.execute('''
+            SELECT e.id, e.emp_no, e.name, e.designation, e.working_area, e.hierarchy_role,
+                   e.hierarchy_rank, e.avatar, e.boss_name, e.practitioner_certified, e.champion_certified,
+                   COALESCE(e.tps_basic_certified, 0) as tps_basic_certified,
+                   COALESCE(e.tps_advance_certified, 0) as tps_advance_certified,
+                   COUNT(ta.id) as total_sessions,
+                   SUM(CASE WHEN ta.status = 'Present' THEN 1 ELSE 0 END) as attended_sessions
+            FROM training_attendance ta
+            JOIN employees e ON ta.emp_id = e.id
+            WHERE ta.batch_id = ? OR ta.batch_code = ?
+            GROUP BY e.id, e.emp_no, e.name, e.designation, e.working_area, e.hierarchy_role,
+                     e.hierarchy_rank, e.avatar, e.boss_name, e.practitioner_certified,
+                     e.champion_certified, e.tps_basic_certified, e.tps_advance_certified
+            ORDER BY e.hierarchy_rank ASC, e.name ASC
+        ''', (b_id, b_code)).fetchall()
+        for r in att_rows:
+            d = dict(r)
+            d['batch_code'] = b_code
+            d['completion_status'] = 'Enrolled'
+            d['attendance_pct'] = round((d['attended_sessions'] / d['total_sessions'] * 100), 1) if d['total_sessions'] > 0 else 0.0
+            d['is_eligible'] = d['attendance_pct'] >= 80.0
+            d['is_basic_certified'] = is_emp_basic_certified(d)
+            d['is_advance_certified'] = is_emp_advance_certified(d)
+            members.append(d)
+
+    conn.close()
+    return jsonify(members)
+
+@batches_kaizen_bp.route('/api/training_batches/<batch_identifier>/members/<emp_no>', methods=['DELETE'])
+def remove_batch_member(batch_identifier, emp_no):
+    conn = get_db()
+    ensure_app_schema(conn)
+    cursor = conn.cursor()
+    auth_role = request.headers.get('X-User-Role')
+    auth_emp_no = request.headers.get('X-User-Emp-No')
+    if auth_emp_no:
+        ar = cursor.execute('SELECT hierarchy_role FROM employees WHERE UPPER(emp_no) = ?', (str(auth_emp_no).upper(),)).fetchone()
+        if ar:
+            auth_role = ar['hierarchy_role'] if isinstance(ar, dict) else ar[0]
+    if not is_tps_admin_user(auth_role, auth_emp_no):
+        conn.close()
+        return jsonify({"success": False, "error": "Access Denied"}), 403
+
+    batch = _get_batch_row(cursor, batch_identifier)
+    if not batch:
+        conn.close()
+        return jsonify({"success": False, "error": "Batch not found"}), 404
+
+    cursor.execute('DELETE FROM batch_enrollments WHERE (batch_id = ? OR batch_code = ?) AND UPPER(emp_no) = ?', (batch['id'], batch['batch_code'], emp_no.upper()))
+    cursor.execute('DELETE FROM training_attendance WHERE (batch_id = ? OR batch_code = ?) AND UPPER(emp_no) = ?', (batch['id'], batch['batch_code'], emp_no.upper()))
+    total_now = _sync_batch_counts(cursor, batch['id'], batch['batch_code'])
+    conn.commit()
+    conn.close()
+    return jsonify({"success": True, "enrolled_count": total_now})
+
+@batches_kaizen_bp.route('/api/training_batches/<batch_identifier>/sessions', methods=['POST'])
+def add_batch_session(batch_identifier):
+    conn = get_db()
+    ensure_app_schema(conn)
+    cursor = conn.cursor()
+    data = request.get_json(silent=True) or {}
+    auth_role = request.headers.get('X-User-Role') or data.get('user_role')
+    auth_emp_no = request.headers.get('X-User-Emp-No') or data.get('user_emp_no')
+    admin_name = 'TPS Coordinator'
+    if auth_emp_no:
+        ar = cursor.execute('SELECT name, hierarchy_role FROM employees WHERE UPPER(emp_no) = ?', (str(auth_emp_no).upper(),)).fetchone()
+        if ar:
+            auth_role = ar['hierarchy_role'] if isinstance(ar, dict) else ar[1]
+            admin_name = ar['name'] if isinstance(ar, dict) else ar[0]
+    if not is_tps_admin_user(auth_role, auth_emp_no):
+        conn.close()
+        return jsonify({"success": False, "error": "Access Denied"}), 403
+
+    batch = _get_batch_row(cursor, batch_identifier)
+    if not batch:
+        conn.close()
+        return jsonify({"success": False, "error": "Batch not found"}), 404
+
+    session_date = str(data.get('session_date') or '').strip()
+    start_time = str(data.get('start_time') or batch.get('start_time') or '09:00').strip()
+    end_time = str(data.get('end_time') or batch.get('end_time') or '17:00').strip()
+    session_topic = str(data.get('session_topic') or batch.get('module_name') or 'Training Session').strip()
+    if not session_date:
+        conn.close()
+        return jsonify({"success": False, "error": "Session date is required"}), 400
+
+    topic_label = f"{session_topic} ({start_time} - {end_time})"
+    members = cursor.execute(
+        'SELECT emp_id, emp_no, emp_name, working_area FROM batch_enrollments WHERE batch_id = ? OR batch_code = ?',
+        (batch['id'], batch['batch_code'])
+    ).fetchall()
+    now_iso = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    created = 0
+    for m in members:
+        md = dict(m)
+        exists = cursor.execute(
+            'SELECT id FROM training_attendance WHERE batch_code = ? AND emp_no = ? AND session_date = ?',
+            (batch['batch_code'], md['emp_no'], session_date)
+        ).fetchone()
+        if not exists:
+            cursor.execute('''
+                INSERT INTO training_attendance (
+                    batch_id, batch_code, emp_id, emp_no, emp_name, department,
+                    session_date, session_topic, status, marked_by, marked_at, remarks
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?, ?, ?)
+            ''', (batch['id'], batch['batch_code'], md['emp_id'], md['emp_no'], md['emp_name'], md['working_area'] or 'GD', session_date, topic_label, admin_name, now_iso, f"Venue: {batch.get('venue') or ''}"))
+            created += 1
+
+    conn.commit()
+    conn.close()
+    return jsonify({"success": True, "created_attendance_rows": created, "session_date": session_date, "session_topic": topic_label})
+
+@batches_kaizen_bp.route('/api/training_batches/<batch_identifier>/certify', methods=['POST'])
+def certify_batch_members(batch_identifier):
+    """Certifies enrolled trainees in a TPS Basics (Green) or TPS Advance (Orange) batch."""
+    conn = get_db()
+    ensure_app_schema(conn)
+    cursor = conn.cursor()
+    data = request.get_json(silent=True) or {}
+    auth_role = request.headers.get('X-User-Role') or data.get('user_role')
+    auth_emp_no = request.headers.get('X-User-Emp-No') or data.get('user_emp_no')
+    signatory = data.get('signatory') or 'TPS Coordinator (TIEI)'
+    if auth_emp_no:
+        ar = cursor.execute('SELECT name, hierarchy_role FROM employees WHERE UPPER(emp_no) = ?', (str(auth_emp_no).upper(),)).fetchone()
+        if ar:
+            auth_role = ar['hierarchy_role'] if isinstance(ar, dict) else ar[1]
+            if not data.get('signatory'):
+                signatory = f"{ar['name'] if isinstance(ar, dict) else ar[0]} (TPS Coordinator)"
+
+    if not is_tps_admin_user(auth_role, auth_emp_no):
+        conn.close()
+        return jsonify({"success": False, "error": "Access Denied: Only TPS Coordinator can certify trainees."}), 403
+
+    batch = _get_batch_row(cursor, batch_identifier)
+    if not batch:
+        conn.close()
+        return jsonify({"success": False, "error": "Batch not found"}), 404
+
+    category = batch.get('category') or 'TPS Basics'
+    level_label = 'TPS Basics (AE & TL)' if category == 'TPS Basics' else 'TPS Advance (GL / AM / DM)'
+    emp_nos = [str(x).strip().upper() for x in (data.get('emp_nos') or []) if str(x).strip()]
+
+    if emp_nos:
+        ph = ','.join(['?'] * len(emp_nos))
+        enroll_rows = cursor.execute(
+            f'SELECT emp_id, emp_no, emp_name FROM batch_enrollments WHERE (batch_id = ? OR batch_code = ?) AND UPPER(emp_no) IN ({ph})',
+            [batch['id'], batch['batch_code']] + emp_nos
+        ).fetchall()
+    else:
+        enroll_rows = cursor.execute(
+            'SELECT emp_id, emp_no, emp_name FROM batch_enrollments WHERE batch_id = ? OR batch_code = ?',
+            (batch['id'], batch['batch_code'])
+        ).fetchall()
+
+    certified_list = []
+    today_str = datetime.now().strftime('%Y-%m-%d')
+
+    for er in enroll_rows:
+        ed = dict(er)
+        eid = ed['emp_id']
+        eno = ed['emp_no']
+        ename = ed['emp_name']
+
+        if category == 'TPS Advance':
+            cursor.execute(
+                'UPDATE employees SET tps_advance_certified = 1, champion_certified = 1, current_level = 3, target_level = 4, training_status = 2 WHERE id = ?',
+                (eid,)
+            )
+        else:
+            cursor.execute(
+                'UPDATE employees SET tps_basic_certified = 1, practitioner_certified = 1, current_level = 2, target_level = 3, training_status = 2 WHERE id = ?',
+                (eid,)
+            )
+
+        cursor.execute(
+            "UPDATE batch_enrollments SET completion_status = 'Certified' WHERE (batch_id = ? OR batch_code = ?) AND emp_id = ?",
+            (batch['id'], batch['batch_code'], eid)
+        )
+        cursor.execute(
+            "UPDATE department_nominations SET status = 'Training Completed', batch_code = ? WHERE UPPER(emp_no) = ?",
+            (batch['batch_code'], str(eno).upper())
+        )
+
+        # Insert certificate record if not already issued for this batch & category
+        existing_cert = cursor.execute(
+            'SELECT id FROM certifications WHERE emp_id = ? AND batch_code = ? AND level_name = ?',
+            (eid, batch['batch_code'], level_label)
+        ).fetchone()
+        if not existing_cert:
+            cert_no = f"TIEI/{'ADV' if category == 'TPS Advance' else 'BSC'}/2026/{eno}-{random.randint(10,99)}"
+            cursor.execute('''
+                INSERT INTO certifications (cert_no, emp_id, emp_name, level_name, issue_date, signatory, status, batch_code)
+                VALUES (?, ?, ?, ?, ?, ?, 'Active', ?)
+            ''', (cert_no, eid, ename, level_label, today_str, signatory, batch['batch_code']))
+        certified_list.append(eno)
+
+    # Check if all enrolled trainees are certified -> update batch status
+    rem_row = cursor.execute(
+        "SELECT COUNT(*) FROM batch_enrollments WHERE (batch_id = ? OR batch_code = ?) AND completion_status != 'Certified'",
+        (batch['id'], batch['batch_code'])
+    ).fetchone()
+    rem = (rem_row[0] if not isinstance(rem_row, dict) else list(rem_row.values())[0]) if rem_row else 0
+    if certified_list and rem == 0:
+        cursor.execute("UPDATE training_batches SET status = 'Completed' WHERE id = ?", (batch['id'],))
+
+    conn.commit()
+    conn.close()
+    return jsonify({
+        "success": True,
+        "certified_count": len(certified_list),
+        "category": category,
+        "certified_emp_nos": certified_list
+    })
+
+@batches_kaizen_bp.route('/api/kaizen_requests')
+def get_kaizens():
+    conn = get_db()
+    ensure_app_schema(conn)
+    cursor = conn.cursor()
+
+    supervisor = request.args.get('supervisor') or request.args.get('emp_no')
+    status = request.args.get('status')
+    month = request.args.get('month')
+    search = request.args.get('search')
+
+    query = 'SELECT * FROM kaizen_requests WHERE 1=1'
+    params = []
+
+    if supervisor:
+        sup_clean = str(supervisor).strip().upper()
+        sup_emp = cursor.execute(
+            'SELECT emp_no, hierarchy_role FROM employees WHERE UPPER(emp_no) = ?',
+            (sup_clean,)
+        ).fetchone()
+        s_role = (sup_emp['hierarchy_role'] if isinstance(sup_emp, dict) else sup_emp[1]) if sup_emp else None
+        if not is_tps_admin_user(s_role, sup_clean):
+            u_emp = sup_emp['emp_no'] if isinstance(sup_emp, dict) else (sup_emp[0] if sup_emp else sup_clean)
+            allowed = [u_emp] + get_subordinate_emp_nos(cursor, u_emp)
+            variants = set()
+            for x in allowed:
+                xu = str(x).strip().upper()
+                variants.add(xu)
+                if xu.isdigit():
+                    variants.add(xu.lstrip('0') or '0')
+                    variants.add(xu.zfill(5))
+            v_list = sorted(variants)
+            placeholders = ','.join(['?'] * len(v_list))
+            query += f' AND UPPER(emp_no) IN ({placeholders})'
+            params.extend(v_list)
+
+    if status and status != 'ALL':
+        query += ' AND UPPER(status) = ?'
+        params.append(status.strip().upper())
+    if month and month != 'ALL':
+        query += ' AND UPPER(COALESCE(month_year, \'\')) = ?'
+        params.append(month.strip().upper())
+    if search:
+        sq = f'%{search.strip().upper()}%'
+        query += ' AND (UPPER(COALESCE(control_no, \'\')) LIKE ? OR UPPER(COALESCE(emp_name, \'\')) LIKE ? OR UPPER(COALESCE(emp_no, \'\')) LIKE ? OR UPPER(COALESCE(work_name, \'\')) LIKE ? OR UPPER(COALESCE(department_name, line, \'\')) LIKE ? OR UPPER(COALESCE(actions, \'\')) LIKE ?)'
+        params.extend([sq, sq, sq, sq, sq, sq])
+
+    query += ' ORDER BY id DESC'
+    rows = cursor.execute(query, params).fetchall()
+    kaizens = [dict(r) for r in rows]
+    conn.close()
+    return jsonify(kaizens)
+
+
+@batches_kaizen_bp.route('/api/proposals/kaizen_analytics')
+def get_proposals_kaizen_analytics():
+    """
+    Department-scoped Kaizen/Suggestion analytics for the Proposals tab:
+    - TPS Coordinator & TPS Trainer: all departments (with optional ?dept= filter)
+    - Regular employees / supervisors: scoped to their own department
+    """
+    from datetime import datetime as _dt
+    conn = get_db()
+    ensure_app_schema(conn)
+    cursor = conn.cursor()
+
+    emp_no_arg = (request.args.get('emp_no') or request.args.get('supervisor') or '').strip()
+    dept_filter = (request.args.get('dept') or 'ALL').strip()
+    tl_dept_filter = (request.args.get('tl_dept') or 'ALL').strip()
+
+    is_admin = False
+    viewer_dept = ''
+    viewer_dept_code = ''
+    if emp_no_arg:
+        user_row = cursor.execute(
+            'SELECT emp_no, hierarchy_role, working_area, dept_code FROM employees WHERE UPPER(emp_no) = ?',
+            (emp_no_arg.upper(),)
+        ).fetchone()
+        if user_row:
+            u = dict(user_row)
+            is_admin = is_tps_admin_user(u.get('hierarchy_role'), u.get('emp_no'))
+            viewer_dept = (u.get('working_area') or '').strip()
+            viewer_dept_code = (u.get('dept_code') or '').strip()
+        else:
+            is_admin = is_tps_admin_user(None, emp_no_arg)
+
+    all_rows = [dict(r) for r in cursor.execute('SELECT * FROM kaizen_requests').fetchall()]
+    emp_rows = [dict(r) for r in cursor.execute('SELECT id, emp_no, name, hierarchy_role, reports_to_emp_no, boss_name, working_area FROM employees').fetchall()]
+    conn.close()
+
+    emp_by_no = {}
+    for er in emp_rows:
+        eno = str(er.get('emp_no') or '').strip().upper()
+        if not eno:
+            continue
+        emp_by_no[eno] = er
+        if eno.isdigit():
+            emp_by_no.setdefault(eno.lstrip('0') or '0', er)
+            emp_by_no.setdefault(eno.zfill(5), er)
+
+    all_depts = sorted({
+        (r.get('department_name') or r.get('line') or '').strip()
+        for r in all_rows
+        if (r.get('department_name') or r.get('line') or '').strip()
+    })
+
+    if is_admin:
+        if dept_filter and dept_filter.upper() != 'ALL':
+            scoped = [
+                r for r in all_rows
+                if (r.get('department_name') or r.get('line') or '').strip().upper() == dept_filter.upper()
+            ]
+        else:
+            scoped = all_rows
+    else:
+        vd_up = viewer_dept.upper()
+        vc_up = viewer_dept_code.upper()
+        scoped = [
+            r for r in all_rows
+            if (vd_up and (r.get('department_name') or r.get('line') or '').strip().upper() == vd_up)
+            or (vc_up and (r.get('department_no') or '').strip().upper() == vc_up)
+        ]
+
+    # 1. Monthly Trend + Per-Month Click Details
+    def _month_sort_key(label):
+        s = (label or '').strip()
+        for fmt in ('%b %Y', '%B %Y', '%b-%Y', '%Y-%m', '%m/%Y'):
+            try:
+                return _dt.strptime(s, fmt)
+            except ValueError:
+                pass
+        return _dt(9999, 12, 31)
+
+    approved_set = set(APPROVED_KAIZEN_STATUSES)
+    month_counts = {}
+    month_details = {}
+    for r in scoped:
+        m = (r.get('month_year') or '').strip()
+        if not m:
+            continue
+        month_counts[m] = month_counts.get(m, 0) + 1
+        md = month_details.setdefault(m, {"total": 0, "approved": 0, "total_points": 0, "items": []})
+        md["total"] += 1
+        st_up = (r.get('status') or 'SUBMITTED').strip().upper()
+        if st_up in approved_set:
+            md["approved"] += 1
+        pts_val = int(r.get('points') or 0)
+        md["total_points"] += pts_val
+        md["items"].append({
+            "control_no": r.get('control_no') or '-',
+            "emp_no": r.get('emp_no') or '',
+            "emp_name": r.get('emp_name') or 'Associate',
+            "department": (r.get('department_name') or r.get('line') or 'GD').strip(),
+            "work_name": r.get('work_name') or '-',
+            "points": pts_val,
+            "total_cost": float(r.get('total_cost') or 0),
+            "status": st_up
+        })
+
+    for m, md in month_details.items():
+        md["items"].sort(key=lambda x: x["points"], reverse=True)
+        md["items"] = md["items"][:50]
+
+    sorted_months = sorted(month_counts.keys(), key=_month_sort_key)
+
+    # 2. High Value - Top Points
+    pts_rows = sorted(
+        [r for r in scoped if int(r.get('points') or 0) > 0],
+        key=lambda x: int(x.get('points') or 0),
+        reverse=True
+    )[:8]
+    top_points_labels = [
+        f"{(r.get('emp_name') or r.get('emp_no') or 'Associate')[:16]} ({r.get('control_no') or ''})"
+        for r in pts_rows
+    ]
+    top_points_vals = [int(r.get('points') or 0) for r in pts_rows]
+
+    # 3. Department-Wise Kaizens, Approved Department Scores & TL-Wise Kaizens
+    dept_agg = {}
+    tl_agg = {}
+    tl_rows_source = scoped
+    if tl_dept_filter and tl_dept_filter.upper() != 'ALL':
+        tl_rows_source = [
+            r for r in scoped
+            if (r.get('department_name') or r.get('line') or 'GD').strip().upper() == tl_dept_filter.upper()
+        ]
+
+    for r in scoped:
+        dname = (r.get('department_name') or r.get('line') or 'GD').strip() or 'GD'
+        st_up = (r.get('status') or 'SUBMITTED').strip().upper()
+        is_app = st_up in approved_set
+        pts_val = int(r.get('points') or 0)
+
+        da = dept_agg.setdefault(dname, {"proposed": 0, "approved": 0, "approved_points": 0})
+        da["proposed"] += 1
+        if is_app:
+            da["approved"] += 1
+            da["approved_points"] += pts_val
+
+    for r in tl_rows_source:
+        st_up = (r.get('status') or 'SUBMITTED').strip().upper()
+        is_app = st_up in approved_set
+        pts_val = int(r.get('points') or 0)
+
+        eno = str(r.get('emp_no') or '').strip().upper()
+        emp_obj = emp_by_no.get(eno) or (emp_by_no.get(eno.zfill(5)) if eno.isdigit() else None)
+        tl_name = None
+        if emp_obj:
+            if emp_obj.get('hierarchy_role') == 'TL':
+                tl_name = emp_obj.get('name')
+            else:
+                boss_no = str(emp_obj.get('reports_to_emp_no') or '').strip().upper()
+                boss_obj = emp_by_no.get(boss_no) or (emp_by_no.get(boss_no.zfill(5)) if boss_no.isdigit() else None)
+                if boss_obj and boss_obj.get('hierarchy_role') == 'TL':
+                    tl_name = boss_obj.get('name')
+                elif boss_obj and boss_obj.get('name'):
+                    tl_name = boss_obj.get('name')
+                elif emp_obj.get('boss_name'):
+                    tl_name = str(emp_obj.get('boss_name')).split('(')[0].strip()
+        if tl_name:
+            ta = tl_agg.setdefault(tl_name, {"proposed": 0, "approved": 0, "points": 0, "approved_points": 0})
+            ta["proposed"] += 1
+            ta["points"] += pts_val
+            if is_app:
+                ta["approved"] += 1
+                ta["approved_points"] += pts_val
+
+    sorted_depts = sorted(dept_agg.items(), key=lambda kv: kv[1]["proposed"], reverse=True)[:12]
+    sorted_dept_scores = sorted(dept_agg.items(), key=lambda kv: kv[1]["approved_points"], reverse=True)[:12]
+    # Sort TL-wise from more points to less points
+    sorted_tls = sorted(tl_agg.items(), key=lambda kv: (kv[1]["points"], kv[1]["proposed"]), reverse=True)[:12]
+    tl_depts = sorted({
+        (r.get('department_name') or r.get('line') or '').strip()
+        for r in scoped
+        if (r.get('department_name') or r.get('line') or '').strip()
+    })
+
+    return jsonify({
+        "is_admin": is_admin,
+        "viewer_department": "All Departments" if is_admin and dept_filter.upper() == 'ALL' else (dept_filter if is_admin else (viewer_dept or 'My Department')),
+        "departments": all_depts if is_admin else ([viewer_dept] if viewer_dept else []),
+        "tl_departments": tl_depts,
+        "total_records": len(scoped),
+        "monthly_trend": {
+            "labels": sorted_months,
+            "counts": [month_counts[m] for m in sorted_months]
+        },
+        "monthly_details": month_details,
+        "top_points": {
+            "labels": top_points_labels,
+            "points": top_points_vals
+        },
+        "dept_breakdown": {
+            "labels": [k for k, _ in sorted_depts],
+            "proposed": [v["proposed"] for _, v in sorted_depts],
+            "approved": [v["approved"] for _, v in sorted_depts]
+        },
+        "tl_breakdown": {
+            "labels": [k for k, _ in sorted_tls],
+            "proposed": [v["proposed"] for _, v in sorted_tls],
+            "approved": [v["approved"] for _, v in sorted_tls],
+            "points": [v["points"] for _, v in sorted_tls]
+        },
+        "dept_scores": {
+            "labels": [k for k, _ in sorted_dept_scores],
+            "total_points": [v["approved_points"] for _, v in sorted_dept_scores],
+            "avg_points": [round(v["approved_points"] / v["approved"], 1) if v["approved"] > 0 else 0.0 for _, v in sorted_dept_scores]
+        }
+    })
+
+# ==========================================
+# TRAINING ATTENDANCE ENDPOINTS (Mark & Track)
+# ==========================================
+@batches_kaizen_bp.route('/api/attendance', methods=['GET', 'POST'])
+def manage_attendance():
+    conn = get_db()
+    cursor = conn.cursor()
+
+    if request.method == 'POST':
+        # Authority Check: Only TPS Admin (TPS_COORDINATOR, TPS_OFFICE, or TRAINER) can mark attendance
+        auth_role = request.headers.get('X-User-Role')
+        auth_emp_no = request.headers.get('X-User-Emp-No')
+        
+        data = request.get_json(silent=True) or {}
+        if isinstance(data, dict):
+            auth_role = auth_role or data.get('user_role')
+            auth_emp_no = auth_emp_no or data.get('user_emp_no')
+        elif isinstance(data, list) and data and isinstance(data[0], dict):
+            auth_role = auth_role or data[0].get('user_role')
+            auth_emp_no = auth_emp_no or data[0].get('user_emp_no')
+
+        marked_by_name = 'TPS Coordinator'
+        if auth_emp_no:
+            arow = cursor.execute('SELECT name, hierarchy_role FROM employees WHERE UPPER(emp_no) = ?', (str(auth_emp_no).upper(),)).fetchone()
+            if arow:
+                auth_role = arow['hierarchy_role'] if isinstance(arow, dict) else arow[1]
+                marked_by_name = arow['name'] if isinstance(arow, dict) else arow[0]
+
+        if not is_tps_admin_user(auth_role, auth_emp_no):
+            conn.close()
+            return jsonify({
+                "success": False,
+                "error": "Access Denied: Only TPS Coordinator has permission to mark or update training attendance."
+            }), 403
+
+        items = data if isinstance(data, list) else [data]
+        updated_ids = []
+        now_iso = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+
+        for item in items:
+            att_id = item.get('id')
+            batch_id = item.get('batch_id')
+            emp_id = item.get('emp_id')
+            status = item.get('status', 'Present')
+            remarks = item.get('remarks', '')
+            session_date = item.get('session_date')
+
+            if att_id:
+                cursor.execute('''
+                    UPDATE training_attendance
+                    SET status = ?, remarks = ?, marked_by = ?, marked_at = ?
+                    WHERE id = ?
+                ''', (status, remarks, marked_by_name, now_iso, att_id))
+                updated_ids.append(att_id)
+            elif batch_id and emp_id and session_date:
+                existing = cursor.execute('''
+                    SELECT id FROM training_attendance
+                    WHERE (batch_id = ? OR batch_code = ?) AND emp_id = ? AND session_date = ?
+                ''', (batch_id, str(batch_id), emp_id, session_date)).fetchone()
+                if existing:
+                    ex_id = existing['id'] if isinstance(existing, dict) else existing[0]
+                    cursor.execute('''
+                        UPDATE training_attendance
+                        SET status = ?, remarks = ?, marked_by = ?, marked_at = ?
+                        WHERE id = ?
+                    ''', (status, remarks, marked_by_name, now_iso, ex_id))
+                    updated_ids.append(ex_id)
+                else:
+                    emp = cursor.execute('SELECT emp_no, name, working_area FROM employees WHERE id = ?', (emp_id,)).fetchone()
+                    batch = cursor.execute('SELECT id, batch_code FROM training_batches WHERE id = ? OR batch_code = ?', (batch_id, str(batch_id))).fetchone()
+                    e_no = (emp['emp_no'] if isinstance(emp, dict) else emp[0]) if emp else ''
+                    e_name = (emp['name'] if isinstance(emp, dict) else emp[1]) if emp else ''
+                    e_dept = (emp['working_area'] if isinstance(emp, dict) else emp[2]) if emp else 'GD'
+                    b_id = (batch['id'] if isinstance(batch, dict) else batch[0]) if batch else batch_id
+                    b_code = (batch['batch_code'] if isinstance(batch, dict) else batch[1]) if batch else str(batch_id)
+                    cursor.execute('''
+                        INSERT INTO training_attendance (
+                            batch_id, batch_code, emp_id, emp_no, emp_name, department,
+                            session_date, session_topic, status, marked_by, marked_at, remarks
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ''', (b_id, b_code, emp_id, e_no, e_name, e_dept, session_date, item.get('session_topic', 'Training Session'), status, marked_by_name, now_iso, remarks))
+                    if cursor.lastrowid:
+                        updated_ids.append(cursor.lastrowid)
+
+        conn.commit()
+        conn.close()
+        return jsonify({"success": True, "updated_ids": updated_ids})
+
+    # GET: Query attendance
+    batch_id = request.args.get('batch_id')
+    session_date = request.args.get('session_date')
+    emp_no = request.args.get('emp_no')
+    viewer_emp_no = request.args.get('viewer_emp_no')
+    viewer_role = request.args.get('viewer_role')
+
+    query = 'SELECT * FROM training_attendance WHERE 1=1'
+    params = []
+
+    if batch_id and batch_id != 'ALL':
+        query += ' AND (batch_id = ? OR batch_code = ?)'
+        params.extend([batch_id, str(batch_id)])
+    if session_date:
+        query += ' AND session_date = ?'
+        params.append(session_date)
+    if emp_no:
+        query += ' AND UPPER(emp_no) = ?'
+        params.append(emp_no.upper())
+    elif viewer_role in ['AE', 'WT'] and viewer_emp_no:
+        query += ' AND UPPER(emp_no) = ?'
+        params.append(viewer_emp_no.upper())
+    elif viewer_role in ['TL', 'GL', 'AM', 'DM', 'Manager'] and viewer_emp_no and not is_tps_admin_user(viewer_role, viewer_emp_no):
+        sub_nos = get_subordinate_emp_nos(cursor, viewer_emp_no)
+        allowed = [viewer_emp_no] + sub_nos
+        placeholders = ','.join(['?'] * len(allowed))
+        query += f' AND emp_no IN ({placeholders})'
+        params.extend(allowed)
+
+    query += ' ORDER BY session_date DESC, emp_name ASC'
+    rows = cursor.execute(query, params).fetchall()
+    results = [dict(r) for r in rows]
+    conn.close()
+    return jsonify(results)
+
+@batches_kaizen_bp.route('/api/attendance/summary')
+def get_attendance_summary():
+    conn = get_db()
+    cursor = conn.cursor()
+    batch_param = request.args.get('batch_id', '')
+    viewer_emp_no = request.args.get('viewer_emp_no')
+    viewer_role = request.args.get('viewer_role')
+
+    # Candidate-wise summary for batch
+    rows = cursor.execute('''
+        SELECT emp_id, emp_no, emp_name, department,
+               COUNT(*) as total_sessions,
+               SUM(CASE WHEN status = 'Present' THEN 1 ELSE 0 END) as attended_sessions,
+               SUM(CASE WHEN status = 'Absent' THEN 1 ELSE 0 END) as absent_sessions
+        FROM training_attendance
+        WHERE batch_id = ? OR batch_code = ?
+        GROUP BY emp_id, emp_no, emp_name, department
+        ORDER BY emp_name ASC
+    ''', (batch_param, str(batch_param))).fetchall()
+
+    candidates = []
+    for r in rows:
+        d = dict(r)
+        pct = round((d['attended_sessions'] / d['total_sessions'] * 100), 1) if d['total_sessions'] > 0 else 0.0
+        d['attendance_pct'] = pct
+        d['is_eligible'] = pct >= 80.0
+        candidates.append(d)
+
+    # Role-based filtering of candidate summary
+    if viewer_role in ['AE', 'WT'] and viewer_emp_no:
+        candidates = [c for c in candidates if c['emp_no'].upper() == viewer_emp_no.upper()]
+    elif viewer_role in ['TL', 'GL', 'AM', 'DM', 'Manager'] and viewer_emp_no and not is_tps_admin_user(viewer_role, viewer_emp_no):
+        sub_nos = get_subordinate_emp_nos(cursor, viewer_emp_no)
+        allowed = [viewer_emp_no.upper()] + [s.upper() for s in sub_nos]
+        candidates = [c for c in candidates if c['emp_no'].upper() in allowed]
+
+    filtered_present = sum(c['attended_sessions'] for c in candidates)
+    filtered_records = sum(c['total_sessions'] for c in candidates)
+    overall_pct = round((filtered_present / filtered_records * 100), 1) if filtered_records > 0 else 0.0
+
+    # List of unique session dates for batch
+    session_rows = cursor.execute('''
+        SELECT DISTINCT session_date, session_topic 
+        FROM training_attendance 
+        WHERE batch_id = ? OR batch_code = ?
+        ORDER BY session_date ASC
+    ''', (batch_param, str(batch_param))).fetchall()
+    sessions = [dict(s) for s in session_rows]
+
+    conn.close()
+    return jsonify({
+        "batch_id": batch_param,
+        "overall_attendance_pct": overall_pct,
+        "total_enrolled": len(candidates),
+        "eligible_count": sum(1 for c in candidates if c['is_eligible']),
+        "sessions": sessions,
+        "candidates": candidates
+    })
+
+# ==========================================
+# DEPARTMENT TPS NOMINATIONS / PROPOSALS (API-FED VIEW)
+# ==========================================

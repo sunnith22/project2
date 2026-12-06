@@ -188,6 +188,22 @@ def recalculate_employee_kaizen_metrics(conn):
             (sub_c, app_c, round(sav, 2), eid)
         )
 
+    # Auto-complete Komarigoto problems whose linked Kaizen control_no is now Approved
+    appvd_ctrls = {
+        str(dict(r).get('control_no') or '').strip().upper()
+        for r in cursor.execute("SELECT control_no, status FROM kaizen_requests").fetchall()
+        if _is_approved_status(dict(r).get('status'))
+    }
+    if appvd_ctrls:
+        kom_rows = cursor.execute(
+            "SELECT id, kaizen_control_no, status FROM komarigoto WHERE kaizen_control_no IS NOT NULL AND kaizen_control_no != ''"
+        ).fetchall()
+        for kr in kom_rows:
+            kd = dict(kr)
+            k_ctrl = str(kd.get('kaizen_control_no') or '').strip().upper()
+            if k_ctrl in appvd_ctrls and str(kd.get('status') or '') != 'Completed':
+                cursor.execute("UPDATE komarigoto SET status = 'Completed' WHERE id = ?", (kd['id'],))
+
 
 def sync_kaizens_data(conn, records, source_label="API"):
     """

@@ -447,7 +447,7 @@
         </div>
 
         <!-- 4 EQUAL HORIZONTAL KPI CARDS -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <!-- KPI 1: Total Associates (Blue) -->
           <div onclick="openKpiDetailModal('total')" class="ent-card p-4 sm:p-5 flex items-center space-x-3.5 cursor-pointer hover:shadow-md hover:border-[#006BB6]/40 transition overflow-hidden" title="Click to view all TPS program associates">
             <div class="w-12 h-12 rounded-xl bg-[#EBF4FC] text-[#006BB6] flex items-center justify-center text-xl shrink-0">
@@ -481,18 +481,6 @@
               <div class="text-[13px] font-medium text-[#64748B] truncate">TPS Advance Certified</div>
               <div id="stat-advance-certified" class="ent-kpi-val text-[#14243A] mt-0.5">0</div>
               <div id="stat-advance-sub" class="text-xs text-[#64748B] mt-0.5 truncate">0 / 0 (0.0%)</div>
-            </div>
-          </div>
-
-          <!-- KPI 4: Kaizen Cost Savings (Purple) -->
-          <div onclick="openKpiDetailModal('kaizens')" class="ent-card p-4 sm:p-5 flex items-center space-x-3.5 cursor-pointer hover:shadow-md hover:border-[#7C3AED]/40 transition overflow-hidden" title="Click to view Kaizen cost savings details">
-            <div class="w-12 h-12 rounded-xl bg-[#F3EEFF] text-[#7C3AED] flex items-center justify-center text-xl shrink-0">
-              <i class="fa-solid fa-coins"></i>
-            </div>
-            <div class="min-w-0 flex-1">
-              <div class="text-[13px] font-medium text-[#64748B] truncate">Kaizen Cost Savings</div>
-              <div id="stat-total-savings" class="ent-kpi-val text-[#14243A] mt-0.5">₹0</div>
-              <div class="text-xs text-[#64748B] mt-0.5 truncate"><span id="stat-approved-kaizens">0</span> Kaizens approved</div>
             </div>
           </div>
         </div>
@@ -1032,28 +1020,6 @@
             </div>
           </div>
 
-          <!-- Training Proposals Summary (View-Only API Feed) -->
-          <div class="ent-card p-4 sm:p-5 space-y-3">
-            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-[#E2E8F0] pb-2.5">
-              <div class="flex items-center space-x-2">
-                <span class="w-1 h-4 rounded-full bg-[#F58220]"></span>
-                <div>
-                  <h3 class="ent-card-title">Training Proposals by Department</h3>
-                  <p class="text-xs text-[#64748B]">Department proposal pipeline synced via API (Read-Only)</p>
-                </div>
-              </div>
-              <div class="flex items-center gap-4 text-xs font-semibold">
-                <span class="text-[#64748B]">Proposed: <b id="stat-total-nominations" class="text-[#14243A]">0</b></span>
-                <span class="text-[#006BB6]">Enrolled: <b id="stat-enrolled-nominations">0</b></span>
-                <span class="text-[#10B981]">Completed: <b id="stat-completed-nominations">0</b></span>
-                <button onclick="showTab('nominations')" class="px-3 py-1 bg-[#F4F7FA] hover:bg-[#EBF3FB] text-[#006BB6] border border-[#CBD5E1] rounded-lg transition">View All &rarr;</button>
-              </div>
-            </div>
-            <div class="h-52 w-full">
-              <canvas id="chart-dept-nominations"></canvas>
-            </div>
-          </div>
-
         </div>
 
         <!-- ============================================== -->
@@ -1317,9 +1283,11 @@
             </div>
 
             <div class="ent-card overflow-hidden">
-              <div class="bg-[#7C3AED] text-white px-4 py-2 text-[13px] font-semibold flex items-center justify-between">
-                <span>TL-Wise Kaizens</span>
-                <span class="text-[11px] bg-white/20 px-2 py-0.5 rounded-full">Team Leaders</span>
+              <div class="bg-[#7C3AED] text-white px-4 py-2 text-[13px] font-semibold flex items-center justify-between gap-2">
+                <span>TL-Wise Kaizens <span class="text-[11px] font-normal opacity-85">(High → Low Points)</span></span>
+                <select id="tl-chart-dept-filter" onchange="loadProposalsKaizenCharts()" class="bg-white/95 text-[#14243A] rounded px-2 py-0.5 text-[11px] font-semibold max-w-[170px]">
+                  <option value="ALL">All Departments</option>
+                </select>
               </div>
               <div class="p-3.5 h-64">
                 <canvas id="propKaizenTlChart"></canvas>
@@ -1329,7 +1297,7 @@
             <div class="ent-card overflow-hidden">
               <div class="bg-[#F58220] text-white px-4 py-2 text-[13px] font-semibold flex items-center justify-between">
                 <span>Department Scores</span>
-                <span class="text-[11px] bg-white/20 px-2 py-0.5 rounded-full">Total Points</span>
+                <span class="text-[11px] bg-white/20 px-2 py-0.5 rounded-full">Approved Points</span>
               </div>
               <div class="p-3.5 h-64">
                 <canvas id="propKaizenDeptScoreChart"></canvas>
@@ -1769,6 +1737,21 @@
           <label class="block font-semibold text-[#14243A] mb-1">Countermeasure Implemented</label>
           <textarea id="modal-komarigoto-countermeasure" rows="2" required class="w-full bg-white border border-[#CBD5E1] rounded-lg p-2"></textarea>
         </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-[#14243A] mb-1">Status</label>
+            <select id="modal-komarigoto-status" onchange="toggleModalKomarigotoCtrl()" class="w-full bg-white border border-[#CBD5E1] rounded-lg p-2">
+              <option value="Not Started">Not Started</option>
+              <option value="UnderProgress">UnderProgress</option>
+              <option value="Completed">Completed</option>
+            </select>
+          </div>
+          <div id="modal-komarigoto-ctrl-wrap" class="hidden">
+            <label class="block font-semibold text-[#14243A] mb-1">Kaizen Control Number <span class="text-[#DC2626]">*</span></label>
+            <input type="text" id="modal-komarigoto-ctrl" placeholder="e.g. SUG-2026-001" class="w-full bg-white border border-[#CBD5E1] rounded-lg p-2 font-mono uppercase">
+          </div>
+        </div>
+        <div id="modal-komarigoto-error" class="hidden p-2.5 rounded-lg bg-red-50 border border-red-200 text-[#DC2626] text-xs font-medium"></div>
         <div class="flex justify-end space-x-2 pt-2 border-t border-[#E2E8F0]">
           <button type="button" onclick="closeAddKomarigotoModal()" class="px-4 py-2 rounded-lg bg-[#F4F7FA] text-[#14243A] font-semibold">Cancel</button>
           <button type="submit" class="px-4 py-2 rounded-lg bg-[#006BB6] text-white font-semibold">Save Record</button>
@@ -2583,7 +2566,8 @@
           savingsEl.innerText = formatted;
           savingsEl.title = `₹${rawSavings.toLocaleString('en-IN')}`;
         }
-        document.getElementById('stat-approved-kaizens').innerText = statsData.total_kaizens_approved || 0;
+        const appKznEl = document.getElementById('stat-approved-kaizens');
+        if (appKznEl) appKznEl.innerText = statsData.total_kaizens_approved || 0;
 
         const graphsContainer = document.getElementById('dashboard-graphs-container');
         if (graphsContainer) {
@@ -3261,9 +3245,12 @@
         const res = await fetch(`/api/department_nominations/stats?supervisor=${sup}`);
         deptNominationsData = await res.json();
         renderDepartmentNominationsChart();
-        document.getElementById('stat-total-nominations').innerText = deptNominationsData.total_proposed ?? 0;
-        document.getElementById('stat-enrolled-nominations').innerText = deptNominationsData.total_enrolled ?? 0;
-        document.getElementById('stat-completed-nominations').innerText = deptNominationsData.total_completed ?? 0;
+        const tNom = document.getElementById('stat-total-nominations');
+        const eNom = document.getElementById('stat-enrolled-nominations');
+        const cNom = document.getElementById('stat-completed-nominations');
+        if (tNom) tNom.innerText = deptNominationsData.total_proposed ?? 0;
+        if (eNom) eNom.innerText = deptNominationsData.total_enrolled ?? 0;
+        if (cNom) cNom.innerText = deptNominationsData.total_completed ?? 0;
       } catch (e) { console.error(e); }
     }
 
@@ -3373,13 +3360,23 @@
       try {
         const empNo = currentUser ? currentUser.emp_no : '';
         const deptArg = selectedDept || (document.getElementById('proposals-chart-dept-filter')?.value || 'ALL');
+        const tlDeptArg = document.getElementById('tl-chart-dept-filter')?.value || 'ALL';
         const params = new URLSearchParams();
         if (empNo) params.set('emp_no', empNo);
         if (deptArg) params.set('dept', deptArg);
+        if (tlDeptArg) params.set('tl_dept', tlDeptArg);
 
         const res = await fetch(`/api/proposals/kaizen_analytics?${params.toString()}`);
         const data = await res.json();
         window._lastPropKaizenData = data;
+
+        const tlDeptSel = document.getElementById('tl-chart-dept-filter');
+        if (tlDeptSel && Array.isArray(data.tl_departments)) {
+          const prevTl = tlDeptArg;
+          tlDeptSel.innerHTML = '<option value="ALL">All Departments</option>' +
+            data.tl_departments.map(d => `<option value="${escapeKaizenHtml(d)}">${escapeKaizenHtml(d)}</option>`).join('');
+          tlDeptSel.value = data.tl_departments.includes(prevTl) ? prevTl : 'ALL';
+        }
 
         const badge = document.getElementById('proposals-chart-dept-badge');
         const deptSel = document.getElementById('proposals-chart-dept-filter');
@@ -3492,7 +3489,7 @@
           });
         }
 
-        // 3. TL-Wise Kaizens
+        // 3. TL-Wise Kaizens (sorted high -> low points)
         const ctxT = document.getElementById('propKaizenTlChart')?.getContext('2d');
         if (ctxT) {
           if (propKaizenCharts.tl) propKaizenCharts.tl.destroy();
@@ -3501,8 +3498,9 @@
             data: {
               labels: data.tl_breakdown?.labels || [],
               datasets: [
+                { label: 'Total Points', data: data.tl_breakdown?.points || [], backgroundColor: '#7C3AED', borderRadius: 4 },
                 { label: 'Proposed', data: data.tl_breakdown?.proposed || [], backgroundColor: '#DDD6FE', borderRadius: 4 },
-                { label: 'Approved', data: data.tl_breakdown?.approved || [], backgroundColor: '#7C3AED', borderRadius: 4 }
+                { label: 'Approved', data: data.tl_breakdown?.approved || [], backgroundColor: '#009D91', borderRadius: 4 }
               ]
             },
             options: {
@@ -4357,10 +4355,28 @@
       });
       toggleSlideEditDrawer();
     }
-    function openAddKomarigotoModal() { document.getElementById('add-komarigoto-modal').classList.remove('hidden'); }
+    function toggleModalKomarigotoCtrl() {
+      const st = document.getElementById('modal-komarigoto-status')?.value;
+      const wrap = document.getElementById('modal-komarigoto-ctrl-wrap');
+      if (wrap) wrap.classList.toggle('hidden', st !== 'Completed');
+    }
+    function openAddKomarigotoModal() {
+      const err = document.getElementById('modal-komarigoto-error');
+      if (err) err.classList.add('hidden');
+      toggleModalKomarigotoCtrl();
+      document.getElementById('add-komarigoto-modal').classList.remove('hidden');
+    }
     function closeAddKomarigotoModal() { document.getElementById('add-komarigoto-modal').classList.add('hidden'); }
     async function submitKomarigoto(e) {
       e.preventDefault();
+      const errEl = document.getElementById('modal-komarigoto-error');
+      if (errEl) errEl.classList.add('hidden');
+      const st = document.getElementById('modal-komarigoto-status')?.value || 'Not Started';
+      const ctrlNo = (document.getElementById('modal-komarigoto-ctrl')?.value || '').trim().toUpperCase();
+      if (st === 'Completed' && !ctrlNo) {
+        if (errEl) { errEl.innerText = 'Please enter the Kaizen Control Number to mark as Completed.'; errEl.classList.remove('hidden'); }
+        return;
+      }
       const res = await fetch('/api/komarigoto', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -4368,15 +4384,47 @@
           challenge: document.getElementById('modal-komarigoto-problem').value,
           impact: document.getElementById('modal-komarigoto-savings').value || '0',
           viewpoints_21: document.getElementById('modal-komarigoto-kvp').value,
-          countermeasures: document.getElementById('modal-komarigoto-countermeasure').value
+          countermeasures: document.getElementById('modal-komarigoto-countermeasure').value,
+          status: st,
+          kaizen_control_no: ctrlNo
         })
       });
-      if ((await res.json()).success) {
-        closeAddKomarigotoModal();
-        document.getElementById('komarigoto-form').reset();
-        fetchKomarigoto();
-        fetchStats(currentUser?.emp_no || 'TPS001');
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        if (errEl) { errEl.innerText = data.error || 'Failed to save problem record.'; errEl.classList.remove('hidden'); }
+        return;
       }
+      closeAddKomarigotoModal();
+      document.getElementById('komarigoto-form').reset();
+      fetchKomarigoto();
+      fetchStats(currentUser?.emp_no || 'TPS001');
+    }
+
+    async function updateProblemStatus(komId, newStatus) {
+      let ctrlNo = '';
+      if (newStatus === 'Completed') {
+        ctrlNo = (prompt('Enter Approved Kaizen Control Number to mark as Completed:') || '').trim().toUpperCase();
+        if (!ctrlNo) {
+          fetchKomarigoto();
+          return;
+        }
+      }
+      try {
+        const res = await fetch(`/api/komarigoto/${komId}/status`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: newStatus, kaizen_control_no: ctrlNo })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          alert(data.error || 'Unable to update status.');
+        } else if (data.message && data.status !== newStatus) {
+          alert(data.message);
+        }
+      } catch (err) {
+        alert('Error updating problem status.');
+      }
+      fetchKomarigoto();
     }
 
     let komarigotoCharts = { status: null, cat: null };
@@ -4456,19 +4504,28 @@
 
       grid.innerHTML = list.map(k => {
         const impVal = parseFloat(String(k.impact || '0').replace(/[^\d.]/g, '')) || 0;
+        const st = k.status || 'Not Started';
+        const normSt = st === 'Identified' ? 'Not Started' : st;
+        const stBadge = normSt === 'Completed'
+          ? 'bg-emerald-100 text-emerald-800'
+          : (normSt === 'UnderProgress' ? 'bg-blue-100 text-blue-800' : 'bg-amber-50 text-amber-800');
         return `
           <div class="border border-[#E2E8F0] rounded-lg p-3.5 bg-white hover:border-[#006BB6]/50 transition flex flex-col justify-between space-y-2.5">
             <div>
               <div class="flex items-center justify-between gap-2">
                 <span class="font-mono text-xs font-bold text-[#006BB6]">#${k.id} &bull; ${escapeKaizenHtml(k.emp_name || 'Associate')}</span>
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800">${escapeKaizenHtml(k.status || 'Identified')}</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${stBadge}">${escapeKaizenHtml(normSt)}</span>
               </div>
-              <div class="text-[11px] text-[#64748B] mt-0.5">${escapeKaizenHtml(k.working_area || 'Plant')}</div>
+              <div class="text-[11px] text-[#64748B] mt-0.5">${escapeKaizenHtml(k.working_area || 'Plant')}${k.kaizen_control_no ? ` &bull; <span class="font-mono text-[#006BB6]">Kaizen: ${escapeKaizenHtml(k.kaizen_control_no)}</span>` : ''}</div>
               <div class="text-xs font-semibold text-[#14243A] mt-2">${escapeKaizenHtml(k.challenge || '-')}</div>
               ${k.countermeasures ? `<div class="text-[11px] text-[#475569] mt-1 bg-[#F8FAFC] p-2 rounded border border-[#E2E8F0]"><b>Countermeasure:</b> ${escapeKaizenHtml(k.countermeasures)}</div>` : ''}
             </div>
-            <div class="flex items-center justify-between pt-2 border-t border-[#E2E8F0] text-[11px]">
-              <span class="px-2 py-0.5 rounded bg-[#EBF3FB] text-[#006BB6] font-semibold truncate max-w-[160px]">${escapeKaizenHtml(k.viewpoints_21 || k.category || 'KVP')}</span>
+            <div class="flex items-center justify-between gap-2 pt-2 border-t border-[#E2E8F0] text-[11px]">
+              <select onchange="updateProblemStatus(${k.id}, this.value)" class="bg-[#F8FAFC] border border-[#CBD5E1] rounded px-2 py-1 text-[11px] font-semibold text-[#14243A]">
+                <option value="Not Started" ${normSt === 'Not Started' ? 'selected' : ''}>Not Started</option>
+                <option value="UnderProgress" ${normSt === 'UnderProgress' ? 'selected' : ''}>UnderProgress</option>
+                <option value="Completed" ${normSt === 'Completed' ? 'selected' : ''}>Completed</option>
+              </select>
               <span class="font-mono font-bold text-emerald-700">₹${impVal.toLocaleString('en-IN')}</span>
             </div>
           </div>`;
