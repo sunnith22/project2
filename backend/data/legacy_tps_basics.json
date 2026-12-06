@@ -1,0 +1,182 @@
+[
+  {
+    "groupDate": "2024-11-29",
+    "name": "Veeresh KG",
+    "department": "GD Block",
+    "gl": "Madhu",
+    "stage": 10,
+    "overdue": 0,
+    "batch": "Batch 1",
+    "batchDate": "2024-11-29"
+  },
+  {
+    "groupDate": null,
+    "name": "Stephen",
+    "department": "MEG",
+    "gl": "Vishwapoorna",
+    "stage": 10,
+    "overdue": 0,
+    "batch": null,
+    "batchDate": null
+  },
+  {
+    "groupDate": null,
+    "name": "Manjunath Naik",
+    "department": "TNGA Head",
+    "gl": "Kailash",
+    "stage": 10,
+    "overdue": 0,
+    "batch": null,
+    "batchDate": null
+  },
+  {
+    "groupDate": "2024-12-20",
+    "name": "Akshay",
+    "department": "GD Assy 1",
+    "gl": "Kumar AC",
+    "stage": 10,
+    "overdue": 0,
+    "batch": "Batch 2",
+    "batchDate": "2024-12-20"
+  },
+  {
+    "groupDate": null,
+    "name": "Pavan",
+    "department": "TNGA Head",
+    "gl": "Kailash",
+    "stage": 10,
+    "overdue": 0,
+    "batch": null,
+    "batchDate": null
+  },
+  {
+    "groupDate": null,
+    "name": "Santosh MA",
+    "department": "TNGA Assy 3",
+    "gl": "Mounesh",
+    "stage": 10,
+    "overdue": 0,
+    "batch": null,
+    "batchDate": null
+  },
+  {
+    "groupDate": "2025-03-21",
+    "name": "Shivanand",
+    "department": "GD Assy 3",
+    "gl": "Prashul",
+    "stage": 10,
+    "overdue": 0,
+    "batch": "Batch 3",
+    "batchDate": "2025-03-21"
+  },
+  {
+    "groupDate": null,
+    "name": "Shivakumar",
+    "department": "TNGA Assy 2",
+    "gl": "Kumara",
+    "stage": 10,
+    "overdue": 0,
+    "batch": null,
+    "batchDate": null
+  },
+  {
+    "groupDate": "2025-03-27",
+    "name": "Arun",
+    "department": "GD Head",
+    "gl": "Manukumar",
+    "stage": 6,
+    "overdue": 0,
+    "batch": "Batch 4",
+    "batchDate": "2025-03-27"
+  },
+  {
+    "groupDate": null,
+    "name": "Vishal",
+    "department": "GD Crank",
+    "gl": "Manjunath KC",
+    "stage": 10,
+    "overdue": 0,
+    "batch": null,
+    "batchDate": null
+  },
+  {
+    "groupDate": null,
+    "name": "Rakesh",
+    "department": "GD Assy 3",
+    "gl": "Prashul",
+    "stage": 10,
+    "overdue": 0,
+    "batch": null,
+    "batchDate": null
+  },
+  {
+    "groupDate": null,
+    "name": "Amar",
+    "department": "TNGA Crank & Block",
+    "gl": "Mohan",
+    "stage": 6,
+    "overdue": 0,
+    "batch": null,
+    "batchDate": null
+  },
+  {
+    "groupDate": null,
+    "name": "Doddesh",
+    "department": "TNGA Crank & Block",
+    "gl": "Vinay D",
+    "stage": 10,
+    "overdue": 0,
+    "batch": null,
+    "batchDate": null
+  },
+  {
+    "groupDate": null,
+    "name": "Rizwan",
+    "department": "MEG",
+    "gl": "Prashanth",
+    "stage": 10,
+    "overdue": 0,
+    "batch": null,
+    "batchDate": null
+  },
+  {
+    "groupDate": null,
+    "name": "Nishanth",
+    "department": "TNGA Assy 1",
+    "gl": "Hemanth A",
+    "stage": 10,
+    "overdue": 0,
+    "batch": null,
+    "batchDate": null
+  },
+  {
+    "groupDate": null,
+    "name": "Ramesh",
+    "department": "Tool Mgt",
+    "gl": "Sandesh KR",
+    "stage": 10,
+    "overdue": 0,
+    "batch": null,
+    "batchDate": null
+  },
+  {
+    "groupDate": null,
+    "name": "Devendrappa",
+    "department": "DC & SPM",
+    "gl": "Mahesh AT",
+    "stage": 6,
+    "overdue": 0,
+    "batch": null,
+    "batchDate": null
+  },
+  {
+    "groupDate": "2025-08-29",
+    "name": "Uday",
+    "department": "GD Block",
+    "gl": "Madhu",
+    "stage": 10,
+    "overdue": 0,
+    "batch": "Batch 5",
+    "batchDate": "2025-08-29"
+  }
+]
