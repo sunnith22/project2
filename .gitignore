@@ -43,3 +43,6 @@ yarn-error.log*
 __pycache__/
 *.pyc
 pgdata/
+nenv/
+.venv/
+backend/*_cache.json

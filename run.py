@@ -16,7 +16,7 @@ from app import app
 
 if __name__ == '__main__':
     host = os.environ.get('HOST', '0.0.0.0')
-    port = int(os.environ.get('PORT', 8144))
+    port = int(os.environ.get('PORT', 8146))
     print("=" * 70)
     print("  TOYOTA INDUSTRIES ENGINE INDIA (TIEI)")
     print("  TPS Competency Development & Learning Management System")
