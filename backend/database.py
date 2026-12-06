@@ -11,14 +11,15 @@ import os
 import re
 import sqlite3
 from pathlib import Path
+import psycopg2
+from psycopg2 import sql
+from psycopg2.extras import RealDictCursor
 
-try:
-    import psycopg2
-    from psycopg2 import sql
-    from psycopg2.extras import RealDictCursor
-    PSYCOPG2_AVAILABLE = True
-except ImportError:
-    PSYCOPG2_AVAILABLE = False
+import psycopg2
+from psycopg2 import sql
+from psycopg2.extras import RealDictCursor
+
+PSYCOPG2_AVAILABLE = True
 
 try:
     import config
