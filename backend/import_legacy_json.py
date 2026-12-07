@@ -38,6 +38,9 @@ NAME_EMP_NO_ALIASES = {
     'arihant bk': '25152',
     'kannan r': '25335',
     'kalyan': '25509',
+    'dj patil': '09413',
+    'taneesh': '50090',
+    'husheppa': '50070',
 }
 
 
