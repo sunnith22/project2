@@ -191,8 +191,16 @@ def import_legacy(basics_path=DEFAULT_BASICS, advance_path=DEFAULT_ADVANCE):
     # Clean previous LEGACY_IMPORT enrollments/certs before re-applying role-scoped matching
     cursor.execute("DELETE FROM batch_enrollments WHERE enrolled_by = 'LEGACY_IMPORT'")
     cursor.execute("DELETE FROM certifications WHERE signatory = 'DILIP R (TPS Trainer)'")
-    cursor.execute("UPDATE employees SET tps_basic_certified = 0, practitioner_certified = 0 WHERE hierarchy_role IN ('GL', 'AM', 'DM', 'Manager')")
-    cursor.execute("UPDATE employees SET tps_advance_certified = 0, champion_certified = 0 WHERE hierarchy_role IN ('AE', 'TL')")
+    cursor.execute("""
+        UPDATE employees SET
+            tps_basic_certified = 0,
+            practitioner_certified = 0,
+            tps_advance_certified = 0,
+            champion_certified = 0,
+            training_status = 0,
+            current_level = 1
+        WHERE id NOT IN (SELECT emp_id FROM certifications WHERE emp_id IS NOT NULL)
+    """)
 
     basics_matched, basics_unmatched = 0, []
     adv_matched, adv_unmatched = 0, []
@@ -200,14 +208,18 @@ def import_legacy(basics_path=DEFAULT_BASICS, advance_path=DEFAULT_ADVANCE):
     # 1. Import TPS Basics JSON (AE & TL roles only)
     if basics_path and os.path.exists(basics_path):
         with open(basics_path, 'r', encoding='utf-8') as f:
-            basics_data = json.load(f)
+            raw_basics = json.load(f)
+        if isinstance(raw_basics, dict):
+            basics_data = raw_basics.get('Sheet1') or raw_basics.get('data') or next((v for v in raw_basics.values() if isinstance(v, list)), [])
+        else:
+            basics_data = raw_basics
 
         for rec in basics_data:
             name = rec.get('name', '')
             dept = rec.get('department', '')
             stage = int(rec.get('stage') or 0)
             batch_label = (rec.get('batch') or 'Legacy Basics').strip()
-            batch_date = rec.get('batchDate') or rec.get('groupDate') or '2025-01-01'
+            batch_date = rec.get('batch_date') or rec.get('batchDate') or rec.get('date') or rec.get('groupDate') or '2025-01-01'
             batch_slug = re.sub(r'[^A-Za-z0-9]+', '-', batch_label).strip('-').upper()
             batch_code = f"TPS-BASIC-{batch_slug}"
 

@@ -368,9 +368,45 @@ def get_stats():
         "cumulative_certified": cumulative_certified
     }
 
+    # Check active/legacy batch enrollments for Stage 2-9 / Training Completed tracking
+    enrolled_basic_nos = set()
+    enrolled_adv_nos = set()
+    try:
+        be_rows = cursor.execute("SELECT emp_no, category FROM batch_enrollments").fetchall()
+        for br in be_rows:
+            bd = dict(br)
+            b_eno = str(bd.get('emp_no') or '').strip().upper()
+            b_cat = str(bd.get('category') or '').strip()
+            if not b_eno:
+                continue
+            if b_cat == 'TPS Advance':
+                enrolled_adv_nos.add(b_eno)
+            else:
+                enrolled_basic_nos.add(b_eno)
+    except Exception:
+        pass
+
+    basic_training_completed = sum(
+        1 for e in basic_pool
+        if not is_emp_basic_certified(e) and (
+            (e.get('training_status') or 0) >= 1 or str(e.get('emp_no') or '').strip().upper() in enrolled_basic_nos
+        )
+    )
+    basic_training_pct = round((basic_training_completed / len(basic_pool) * 100), 1) if basic_pool else 0.0
+
+    advance_training_completed = sum(
+        1 for e in advance_pool
+        if not is_emp_advance_certified(e) and (
+            (e.get('training_status') or 0) >= 1 or str(e.get('emp_no') or '').strip().upper() in enrolled_adv_nos
+        )
+    )
+    advance_training_pct = round((advance_training_completed / len(advance_pool) * 100), 1) if advance_pool else 0.0
+
     tps_basic_stats = {
         "total_eligible": len(basic_pool),
         "certified": basic_certified_count,
+        "training_completed": basic_training_completed,
+        "training_pct": basic_training_pct,
         "pending": len(basic_pool) - basic_certified_count,
         "percentage": basic_pct,
         "roles": [
@@ -393,6 +429,8 @@ def get_stats():
     tps_advance_stats = {
         "total_eligible": len(advance_pool),
         "certified": advance_certified_count,
+        "training_completed": advance_training_completed,
+        "training_pct": advance_training_pct,
         "pending": len(advance_pool) - advance_certified_count,
         "percentage": advance_pct,
         "roles": [

@@ -460,27 +460,47 @@
             </div>
           </div>
 
-          <!-- KPI 2: TPS Basics Certified (Teal) -->
-          <div onclick="openKpiDetailModal('basics')" class="ent-card p-4 sm:p-5 flex items-center space-x-3.5 cursor-pointer hover:shadow-md hover:border-[#009D91]/40 transition overflow-hidden" title="Click to view TPS Basics associates">
-            <div class="w-12 h-12 rounded-xl bg-[#E6F7F5] text-[#009D91] flex items-center justify-center text-xl shrink-0">
-              <i class="fa-solid fa-graduation-cap"></i>
+          <!-- KPI 2: TPS Basics (Split: Certified | Training Completed) -->
+          <div onclick="openKpiDetailModal('basics')" class="ent-card p-4 sm:p-5 flex flex-col justify-between gap-3 cursor-pointer hover:shadow-md hover:border-[#009D91]/40 transition overflow-hidden" title="Click to view TPS Basics associates">
+            <div class="flex items-center space-x-2.5">
+              <div class="w-9 h-9 rounded-lg bg-[#E6F7F5] text-[#009D91] flex items-center justify-center text-base shrink-0">
+                <i class="fa-solid fa-graduation-cap"></i>
+              </div>
+              <div class="text-[13px] font-semibold text-[#64748B] truncate">TPS Basics</div>
             </div>
-            <div class="min-w-0 flex-1">
-              <div class="text-[13px] font-medium text-[#64748B] truncate">TPS Basics Certified</div>
-              <div id="stat-basic-certified" class="ent-kpi-val text-[#14243A] mt-0.5">0</div>
-              <div id="stat-basic-sub" class="text-xs text-[#64748B] mt-0.5 truncate">0 / 0 (0.0%)</div>
+            <div class="grid grid-cols-2 divide-x divide-[#E2E8F0] items-center">
+              <div class="pr-3 text-center">
+                <div id="stat-basic-certified" class="ent-kpi-val text-[#14243A]">0</div>
+                <span class="inline-block mt-1 px-2 py-0.5 rounded bg-[#009D91] text-white text-[10px] font-semibold">Certified</span>
+                <div id="stat-basic-sub" class="text-[11px] text-[#64748B] mt-1 truncate">0 / 0 (0.0%)</div>
+              </div>
+              <div class="pl-3 text-center">
+                <div id="stat-basic-trained" class="ent-kpi-val text-[#14243A]">0</div>
+                <span class="inline-block mt-1 px-2 py-0.5 rounded bg-[#475569] text-white text-[10px] font-semibold">Training Completed</span>
+                <div id="stat-basic-trained-sub" class="text-[11px] text-[#64748B] mt-1 truncate">0 / 0 (0.0%)</div>
+              </div>
             </div>
           </div>
 
-          <!-- KPI 3: TPS Advance Certified (Orange) -->
-          <div onclick="openKpiDetailModal('advance')" class="ent-card p-4 sm:p-5 flex items-center space-x-3.5 cursor-pointer hover:shadow-md hover:border-[#F58220]/40 transition overflow-hidden" title="Click to view TPS Advance associates">
-            <div class="w-12 h-12 rounded-xl bg-[#FFF3E8] text-[#F58220] flex items-center justify-center text-xl shrink-0">
-              <i class="fa-solid fa-award"></i>
+          <!-- KPI 3: TPS Advance (Split: Certified | Training Completed) -->
+          <div onclick="openKpiDetailModal('advance')" class="ent-card p-4 sm:p-5 flex flex-col justify-between gap-3 cursor-pointer hover:shadow-md hover:border-[#F58220]/40 transition overflow-hidden" title="Click to view TPS Advance associates">
+            <div class="flex items-center space-x-2.5">
+              <div class="w-9 h-9 rounded-lg bg-[#FFF3E8] text-[#F58220] flex items-center justify-center text-base shrink-0">
+                <i class="fa-solid fa-award"></i>
+              </div>
+              <div class="text-[13px] font-semibold text-[#64748B] truncate">TPS Advance</div>
             </div>
-            <div class="min-w-0 flex-1">
-              <div class="text-[13px] font-medium text-[#64748B] truncate">TPS Advance Certified</div>
-              <div id="stat-advance-certified" class="ent-kpi-val text-[#14243A] mt-0.5">0</div>
-              <div id="stat-advance-sub" class="text-xs text-[#64748B] mt-0.5 truncate">0 / 0 (0.0%)</div>
+            <div class="grid grid-cols-2 divide-x divide-[#E2E8F0] items-center">
+              <div class="pr-3 text-center">
+                <div id="stat-advance-certified" class="ent-kpi-val text-[#14243A]">0</div>
+                <span class="inline-block mt-1 px-2 py-0.5 rounded bg-[#F58220] text-white text-[10px] font-semibold">Certified</span>
+                <div id="stat-advance-sub" class="text-[11px] text-[#64748B] mt-1 truncate">0 / 0 (0.0%)</div>
+              </div>
+              <div class="pl-3 text-center">
+                <div id="stat-advance-trained" class="ent-kpi-val text-[#14243A]">0</div>
+                <span class="inline-block mt-1 px-2 py-0.5 rounded bg-[#475569] text-white text-[10px] font-semibold">Training Completed</span>
+                <div id="stat-advance-trained-sub" class="text-[11px] text-[#64748B] mt-1 truncate">0 / 0 (0.0%)</div>
+              </div>
             </div>
           </div>
         </div>
@@ -2046,6 +2066,7 @@
         <div id="kpi-modal-filters" class="flex items-center gap-1.5">
           <button type="button" onclick="setKpiModalStatusFilter('all')" id="kpi-filter-all" class="px-3 py-1 rounded-full text-xs font-semibold bg-[#006BB6] text-white">All</button>
           <button type="button" onclick="setKpiModalStatusFilter('certified')" id="kpi-filter-certified" class="px-3 py-1 rounded-full text-xs font-semibold bg-[#F1F5F9] text-[#475569]">Certified</button>
+          <button type="button" onclick="setKpiModalStatusFilter('trained')" id="kpi-filter-trained" class="px-3 py-1 rounded-full text-xs font-semibold bg-[#F1F5F9] text-[#475569]">Training Completed</button>
           <button type="button" onclick="setKpiModalStatusFilter('pending')" id="kpi-filter-pending" class="px-3 py-1 rounded-full text-xs font-semibold bg-[#F1F5F9] text-[#475569]">Pending</button>
         </div>
         <div class="flex items-center gap-2 ml-auto">
@@ -2547,8 +2568,17 @@
 
         document.getElementById('stat-basic-certified').innerText = (b.certified ?? 0).toLocaleString();
         document.getElementById('stat-basic-sub').innerText = `${(b.certified ?? 0).toLocaleString()} / ${(b.total_eligible ?? 0).toLocaleString()} (${b.percentage ?? 0}%)`;
+        const bTr = document.getElementById('stat-basic-trained');
+        const bTrSub = document.getElementById('stat-basic-trained-sub');
+        if (bTr) bTr.innerText = (b.training_completed ?? 0).toLocaleString();
+        if (bTrSub) bTrSub.innerText = `${(b.training_completed ?? 0).toLocaleString()} / ${(b.total_eligible ?? 0).toLocaleString()} (${b.training_pct ?? 0}%)`;
+
         document.getElementById('stat-advance-certified').innerText = (a.certified ?? 0).toLocaleString();
         document.getElementById('stat-advance-sub').innerText = `${(a.certified ?? 0).toLocaleString()} / ${(a.total_eligible ?? 0).toLocaleString()} (${a.percentage ?? 0}%)`;
+        const aTr = document.getElementById('stat-advance-trained');
+        const aTrSub = document.getElementById('stat-advance-trained-sub');
+        if (aTr) aTr.innerText = (a.training_completed ?? 0).toLocaleString();
+        if (aTrSub) aTrSub.innerText = `${(a.training_completed ?? 0).toLocaleString()} / ${(a.total_eligible ?? 0).toLocaleString()} (${a.training_pct ?? 0}%)`;
 
         const rawSavings = Number(statsData.total_cost_savings_inr || 0);
         const savingsEl = document.getElementById('stat-total-savings');
@@ -2592,7 +2622,7 @@
 
     function setKpiModalStatusFilter(filter) {
       kpiModalState.statusFilter = filter;
-      ['all', 'certified', 'pending'].forEach(k => {
+      ['all', 'certified', 'trained', 'pending'].forEach(k => {
         const btn = document.getElementById(`kpi-filter-${k}`);
         if (!btn) return;
         if (k === filter) {
@@ -2714,10 +2744,14 @@
         return Number(e.tps_basic_certified || 0) === 1 || Number(e.tps_advance_certified || 0) === 1 || Number(e.practitioner_certified || 0) === 1 || Number(e.champion_certified || 0) === 1 || Number(e.current_level || 1) >= 2;
       };
 
+      const isTrained = (e) => !isCert(e) && Number(e.training_status || 0) >= 1;
+
       const filtered = (kpiModalState.rows || []).filter(e => {
         const cert = isCert(e);
+        const trained = isTrained(e);
         if (kpiModalState.statusFilter === 'certified' && !cert) return false;
-        if (kpiModalState.statusFilter === 'pending' && cert) return false;
+        if (kpiModalState.statusFilter === 'trained' && !trained) return false;
+        if (kpiModalState.statusFilter === 'pending' && (cert || trained)) return false;
         if (!q) return true;
         return [e.emp_no, e.name, e.grade, e.designation, e.hierarchy_role, e.working_area]
           .some(v => String(v || '').toLowerCase().includes(q));
@@ -2728,13 +2762,16 @@
       } else {
         tbody.innerHTML = filtered.map(e => {
           const cert = isCert(e);
+          const trained = isTrained(e);
           const isAdv = ['GL', 'AM', 'DM'].includes(e.hierarchy_role);
           const trackBadge = isAdv
             ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#FFF3E8] text-[#C25E00]">TPS Advance (${e.hierarchy_role})</span>`
             : `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#E6F7F5] text-[#00796B]">TPS Basics (${e.hierarchy_role})</span>`;
           const statusBadge = cert
             ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Certified</span>'
-            : '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">Pending</span>';
+            : (trained
+                ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-300">Training Completed</span>'
+                : '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">Pending</span>');
           return `
             <tr class="hover:bg-[#F8FAFC]">
               <td class="px-4 py-2.5 font-mono font-semibold">${e.emp_no || '-'}</td>
