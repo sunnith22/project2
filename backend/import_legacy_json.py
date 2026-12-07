@@ -34,6 +34,13 @@ def _norm(s):
 
 NAME_EMP_NO_ALIASES = {
     'nishanth': '50080',
+    'akshay': '50025',
+    'malappa': '25058',
+    'saheb g': '50037',
+    'karthik l v': '50074',
+    'yashodara': '50053',
+    'praveen s': '50042',
+    'munirathnayya': '09269',
     'sadesh kr': '25057',
     'arihant bk': '25152',
     'kannan r': '25335',
@@ -61,63 +68,63 @@ def _match_employee(employees, raw_name, dept_hint='', allowed_roles=None):
         return None
     alias_emp_no = NAME_EMP_NO_ALIASES.get(' '.join(q_tokens))
     if alias_emp_no:
+        alias_norm = alias_emp_no.lstrip('0') or '0'
         for e in employees:
-            if str(e.get('emp_no') or '').strip() == alias_emp_no:
+            eno = str(e.get('emp_no') or '').strip()
+            if eno == alias_emp_no or (eno.isdigit() and (eno.lstrip('0') or '0') == alias_norm):
                 return e
     q_joined = ''.join(q_tokens)
     q_first = q_tokens[0]
     q_rest_joined = ''.join(q_tokens[1:])
     dept_tokens = set(_norm(dept_hint))
 
-    pool = [e for e in employees if not allowed_roles or e.get('hierarchy_role') in allowed_roles]
-    if not pool:
-        pool = employees
+    def _score_pool(pool):
+        scored = []
+        for e in pool:
+            e_tokens = _norm(e['name'])
+            if not e_tokens:
+                continue
+            e_joined = ''.join(e_tokens)
+            e_first = e_tokens[0]
+            e_rest_joined = ''.join(e_tokens[1:])
 
-    scored = []
-    for e in pool:
-        e_tokens = _norm(e['name'])
-        if not e_tokens:
-            continue
-        e_joined = ''.join(e_tokens)
-        e_first = e_tokens[0]
-        e_rest_joined = ''.join(e_tokens[1:])
+            score = 0
+            if e_joined == q_joined:
+                score = 100
+            elif e_tokens == q_tokens:
+                score = 95
+            elif _first_match(q_first, e_first) and q_rest_joined and e_rest_joined == q_rest_joined:
+                score = 92
+            elif len(q_tokens) >= 2 and _first_match(q_first, e_first) and all(
+                t in e_tokens or any(et.startswith(t) for et in e_tokens[1:]) or e_rest_joined.startswith(t)
+                for t in q_tokens[1:]
+            ):
+                score = 85
+            elif len(q_tokens) == 1 and _first_match(q_first, e_first):
+                score = 70
+            elif len(q_tokens) == 1 and q_first in e_tokens:
+                score = 55
+            elif len(q_first) >= 5 and (q_first.startswith(e_first[:5]) or e_first.startswith(q_first[:5])):
+                score = 50
 
-        score = 0
-        if e_joined == q_joined:
-            score = 100
-        elif e_tokens == q_tokens:
-            score = 95
-        elif _first_match(q_first, e_first) and q_rest_joined and e_rest_joined == q_rest_joined:
-            score = 92
-        elif len(q_tokens) >= 2 and _first_match(q_first, e_first) and all(
-            t in e_tokens or any(et.startswith(t) for et in e_tokens[1:]) or e_rest_joined.startswith(t)
-            for t in q_tokens[1:]
-        ):
-            score = 85
-        elif len(q_tokens) == 1 and _first_match(q_first, e_first):
-            score = 70
-        elif len(q_tokens) == 1 and q_first in e_tokens:
-            score = 55
-        elif len(q_first) >= 4 and (q_first.startswith(e_first[:4]) or e_first.startswith(q_first[:4])):
-            score = 45
+            if score == 0:
+                continue
 
-        if score == 0:
-            continue
+            area_tokens = set(_norm(e.get('working_area') or ''))
+            if dept_tokens and (dept_tokens & area_tokens):
+                score += 10
 
-        area_tokens = set(_norm(e.get('working_area') or ''))
-        if dept_tokens and (dept_tokens & area_tokens):
-            score += 10
+            scored.append((score, e))
+        scored.sort(key=lambda x: x[0], reverse=True)
+        return scored
 
-        scored.append((score, e))
+    primary_pool = [e for e in employees if not allowed_roles or e.get('hierarchy_role') in allowed_roles]
+    scored = _score_pool(primary_pool) if primary_pool else []
+    if not scored or scored[0][0] < 50:
+        scored = _score_pool(employees)
 
-    if not scored:
+    if not scored or scored[0][0] < 50:
         return None
-
-    scored.sort(key=lambda x: x[0], reverse=True)
-
-    if scored[0][0] < 50:
-        return None
-
     return scored[0][1]
     
 
