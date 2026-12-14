@@ -278,6 +278,37 @@ def ensure_app_schema(conn):
 
     conn.commit()
 
+    # On PostgreSQL, widen legacy VARCHAR(n) columns (e.g., kaizen work_name VARCHAR(255))
+    # to unbounded TEXT so long API payloads never raise StringDataRightTruncation.
+    if getattr(conn, 'is_postgres', False):
+        target_text_cols = {
+            'kaizen_requests': {
+                'emp_no', 'emp_name', 'work_name', 'category', 'line', 'machine',
+                'status', 'request_date', 'month_year', 'department_no', 'department_name'
+            },
+            'employees': {'name', 'working_area', 'designation', 'boss_name', 'email', 'dept_code'},
+            'komarigoto': {'challenge', 'category', 'kaizen_control_no'},
+            'batch_enrollments': {'emp_name', 'working_area', 'completion_status'}
+        }
+        try:
+            varchar_rows = cursor.execute(
+                "SELECT table_name, column_name FROM information_schema.columns "
+                "WHERE table_schema = 'public' AND data_type = 'character varying' "
+                "AND table_name IN ('kaizen_requests', 'employees', 'komarigoto', 'batch_enrollments')"
+            ).fetchall()
+            for vr in varchar_rows:
+                t_name = vr['table_name'] if isinstance(vr, dict) else vr[0]
+                c_name = vr['column_name'] if isinstance(vr, dict) else vr[1]
+                if c_name in target_text_cols.get(t_name, set()):
+                    cursor.execute(f"ALTER TABLE {t_name} ALTER COLUMN {c_name} TYPE TEXT")
+            conn.commit()
+        except Exception as widen_err:
+            print(f"[INIT_DB NOTICE] PostgreSQL column widen check: {widen_err}")
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+
 def upgrade_and_seed_hierarchy(conn):
     """Ensures schema integrity and guarantees essential plant administration role exists."""
     ensure_tables(conn)
