@@ -30,6 +30,37 @@ from core import (
 
 batches_kaizen_bp = Blueprint('batches_kaizen_bp', __name__)
 
+
+def _get_batch_row(cursor, batch_identifier):
+    if str(batch_identifier).isdigit():
+        row = cursor.execute('SELECT * FROM training_batches WHERE id = ? OR batch_code = ?', (int(batch_identifier), str(batch_identifier))).fetchone()
+    else:
+        row = cursor.execute('SELECT * FROM training_batches WHERE UPPER(batch_code) = ?', (str(batch_identifier).strip().upper(),)).fetchone()
+    return dict(row) if row else None
+
+
+def _expand_session_dates(start_date, end_date):
+    try:
+        sd = datetime.strptime(start_date[:10], '%Y-%m-%d')
+        ed = datetime.strptime(end_date[:10], '%Y-%m-%d') if end_date else sd
+        if ed < sd:
+            ed = sd
+        days = min((ed - sd).days + 1, 14)
+        return [(sd + timedelta(days=i)).strftime('%Y-%m-%d') for i in range(days)]
+    except Exception:
+        return [start_date or datetime.now().strftime('%Y-%m-%d')]
+
+
+def _sync_batch_counts(cursor, batch_id, batch_code):
+    cnt_row = cursor.execute(
+        'SELECT COUNT(*) FROM batch_enrollments WHERE batch_id = ? OR batch_code = ?',
+        (batch_id, batch_code)
+    ).fetchone()
+    cnt = (cnt_row[0] if not isinstance(cnt_row, dict) else list(cnt_row.values())[0]) if cnt_row else 0
+    cursor.execute('UPDATE training_batches SET enrolled_count = ? WHERE id = ?', (cnt, batch_id))
+    return cnt
+
+
 @batches_kaizen_bp.route('/api/komarigoto', methods=['GET', 'POST'])
 def add_komarigoto():
     if request.method == 'GET':

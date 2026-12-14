@@ -21,7 +21,7 @@ from kaizen_sync import (
     APPROVED_KAIZEN_STATUSES
 )
 from core import (
-    BASE_DIR, UPLOAD_FOLDER, UPLOAD_AVATAR_FOLDER, get_db,
+    BASE_DIR, FRONTEND_DIR, STATIC_DIR, UPLOAD_FOLDER, UPLOAD_AVATAR_FOLDER, get_db,
     TPS_BASIC_ROLES, TPS_ADVANCE_ROLES, TPS_ELIGIBLE_ROLES,
     ADMIN_ROLES, ADMIN_EMP_NOS, is_tps_admin_user,
     is_emp_basic_certified, is_emp_advance_certified,
@@ -516,43 +516,16 @@ def issue_certification():
 
     if category == 'TPS Advance':
         cursor.execute(
-            'UPDATE employees SET tps_advance_certified = 1, champion_certified = 1, current_level = 3, target_level = 4, training_status = 2 WHERE id = ?',
+            'UPDATE employees SET tps_advance_certified = 1, champion_certified = 1, current_level = 3, target_level = 4, training_status = 2, tps_stage = 10 WHERE id = ?',
             (emp_id,)
         )
     else:
         cursor.execute(
-            'UPDATE employees SET tps_basic_certified = 1, practitioner_certified = 1, current_level = 2, target_level = 3, training_status = 2 WHERE id = ?',
+            'UPDATE employees SET tps_basic_certified = 1, practitioner_certified = 1, current_level = 2, target_level = 3, training_status = 2, tps_stage = 10 WHERE id = ?',
             (emp_id,)
         )
 
     conn.commit()
     conn.close()
     return jsonify({"success": True, "cert_no": cert_no, "category": category})
-
-def _get_batch_row(cursor, batch_identifier):
-    if str(batch_identifier).isdigit():
-        row = cursor.execute('SELECT * FROM training_batches WHERE id = ? OR batch_code = ?', (int(batch_identifier), str(batch_identifier))).fetchone()
-    else:
-        row = cursor.execute('SELECT * FROM training_batches WHERE UPPER(batch_code) = ?', (str(batch_identifier).strip().upper(),)).fetchone()
-    return dict(row) if row else None
-
-def _expand_session_dates(start_date, end_date):
-    try:
-        sd = datetime.strptime(start_date[:10], '%Y-%m-%d')
-        ed = datetime.strptime(end_date[:10], '%Y-%m-%d') if end_date else sd
-        if ed < sd:
-            ed = sd
-        days = min((ed - sd).days + 1, 14)
-        return [(sd + timedelta(days=i)).strftime('%Y-%m-%d') for i in range(days)]
-    except Exception:
-        return [start_date or datetime.now().strftime('%Y-%m-%d')]
-
-def _sync_batch_counts(cursor, batch_id, batch_code):
-    cnt_row = cursor.execute(
-        'SELECT COUNT(*) FROM batch_enrollments WHERE batch_id = ? OR batch_code = ?',
-        (batch_id, batch_code)
-    ).fetchone()
-    cnt = (cnt_row[0] if not isinstance(cnt_row, dict) else list(cnt_row.values())[0]) if cnt_row else 0
-    cursor.execute('UPDATE training_batches SET enrolled_count = ? WHERE id = ?', (cnt, batch_id))
-    return cnt
 
