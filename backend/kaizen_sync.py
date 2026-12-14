@@ -204,36 +204,6 @@ def recalculate_employee_kaizen_metrics(conn):
             if k_ctrl in appvd_ctrls and str(kd.get('status') or '') != 'Completed':
                 cursor.execute("UPDATE komarigoto SET status = 'Completed' WHERE id = ?", (kd['id'],))
 
-    # Backfill employees whose working_area is still empty/PRODUCTION from kaizen_requests dept_no -> dept_name
-    try:
-        dept_rows = cursor.execute(
-            "SELECT department_no, department_name FROM kaizen_requests "
-            "WHERE department_no IS NOT NULL AND department_no != '' "
-            "AND department_name IS NOT NULL AND department_name != ''"
-        ).fetchall()
-        kzn_dept_map = {}
-        for dr in dept_rows:
-            dd = dict(dr)
-            dc = str(dd.get('department_no') or '').strip().upper()
-            dn = str(dd.get('department_name') or '').strip()
-            if dc and dn and dn.upper() != 'PRODUCTION':
-                kzn_dept_map[dc] = dn
-                if dc.isdigit():
-                    kzn_dept_map[dc.lstrip('0') or '0'] = dn
-                    kzn_dept_map[dc.zfill(3)] = dn
-        if kzn_dept_map:
-            missing_emps = cursor.execute(
-                "SELECT id, dept_code FROM employees WHERE (working_area IS NULL OR working_area = '' OR working_area = 'PRODUCTION') AND dept_code IS NOT NULL AND dept_code != ''"
-            ).fetchall()
-            for er in missing_emps:
-                ed = dict(er)
-                dc = str(ed.get('dept_code') or '').strip().upper()
-                dn = kzn_dept_map.get(dc) or (kzn_dept_map.get(dc.lstrip('0') or '0') if dc.isdigit() else None)
-                if dn:
-                    cursor.execute("UPDATE employees SET working_area = ? WHERE id = ?", (dn, ed['id']))
-    except Exception:
-        pass
-
 
 def sync_kaizens_data(conn, records, source_label="API"):
     """

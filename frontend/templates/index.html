@@ -1244,15 +1244,38 @@
               <p class="text-[13px] text-[#64748B]">Department Kaizen analytics, scores &amp; full synced records</p>
             </div>
           </div>
-          <div class="flex items-center space-x-2">
+          <div class="flex flex-wrap items-center gap-2">
             <span id="proposals-chart-dept-badge" class="px-2.5 py-1 rounded-full bg-[#EBF4FC] text-[#006BB6] text-xs font-semibold">Department</span>
-            <select id="proposals-chart-dept-filter" onchange="loadProposalsKaizenCharts(this.value)" class="hidden bg-white border border-[#CBD5E1] rounded-lg px-2.5 py-1 text-xs font-semibold text-[#14243A]">
-              <option value="ALL">All Departments</option>
-            </select>
-            <span class="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-white border border-[#E2E8F0] text-[#64748B] text-xs font-semibold">
-              <i class="fa-solid fa-cloud-arrow-down text-[#006BB6]"></i>
-              <span>API Live Sync</span>
-            </span>
+            <!-- Multi-Select Department Filter (Admin / Trainer / Coordinator) -->
+            <div id="prop-dept-ms-wrap" class="relative hidden">
+              <button type="button" id="prop-dept-ms-btn" onclick="togglePropMultiSelect('dept', event)" class="bg-white border border-[#CBD5E1] hover:border-[#006BB6] rounded-lg px-3 py-1.5 text-xs font-semibold text-[#14243A] flex items-center gap-2 cursor-pointer">
+                <i class="fa-solid fa-building text-[#006BB6]"></i>
+                <span id="prop-dept-ms-label">Departments: All</span>
+                <i class="fa-solid fa-chevron-down text-[10px] text-[#64748B]"></i>
+              </button>
+              <div id="prop-dept-ms-menu" onclick="event.stopPropagation()" class="hidden absolute right-0 mt-1 w-64 bg-white border border-[#CBD5E1] rounded-lg shadow-lg z-40 p-2 space-y-1">
+                <div class="flex items-center justify-between px-1 pb-1.5 border-b border-[#E2E8F0] text-[11px]">
+                  <span class="font-bold text-[#14243A]">Select Departments</span>
+                  <button type="button" onclick="clearPropMultiSelect('dept')" class="text-[#006BB6] hover:underline font-semibold cursor-pointer">All</button>
+                </div>
+                <div id="prop-dept-ms-list" class="max-h-56 overflow-y-auto custom-scrollbar space-y-0.5 text-xs"></div>
+              </div>
+            </div>
+            <!-- Multi-Select Month Filter -->
+            <div id="prop-month-ms-wrap" class="relative">
+              <button type="button" id="prop-month-ms-btn" onclick="togglePropMultiSelect('month', event)" class="bg-white border border-[#CBD5E1] hover:border-[#006BB6] rounded-lg px-3 py-1.5 text-xs font-semibold text-[#14243A] flex items-center gap-2 cursor-pointer">
+                <i class="fa-regular fa-calendar text-[#F58220]"></i>
+                <span id="prop-month-ms-label">Months: All</span>
+                <i class="fa-solid fa-chevron-down text-[10px] text-[#64748B]"></i>
+              </button>
+              <div id="prop-month-ms-menu" onclick="event.stopPropagation()" class="hidden absolute right-0 mt-1 w-56 bg-white border border-[#CBD5E1] rounded-lg shadow-lg z-40 p-2 space-y-1">
+                <div class="flex items-center justify-between px-1 pb-1.5 border-b border-[#E2E8F0] text-[11px]">
+                  <span class="font-bold text-[#14243A]">Select Month(s)</span>
+                  <button type="button" onclick="clearPropMultiSelect('month')" class="text-[#006BB6] hover:underline font-semibold cursor-pointer">All</button>
+                </div>
+                <div id="prop-month-ms-list" class="max-h-56 overflow-y-auto custom-scrollbar space-y-0.5 text-xs"></div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -1316,9 +1339,12 @@
             </div>
 
             <div class="ent-card overflow-hidden">
-              <div class="bg-[#F58220] text-white px-4 py-2 text-[13px] font-semibold flex items-center justify-between">
-                <span>Department Scores</span>
-                <span class="text-[11px] bg-white/20 px-2 py-0.5 rounded-full">Approved Points</span>
+              <div class="bg-[#F58220] text-white px-4 py-2 text-[13px] font-semibold flex items-center justify-between gap-2">
+                <span>Department Scores <span class="text-[11px] font-normal opacity-90">(Approved Pts)</span></span>
+                <select id="dept-score-mode-filter" onchange="renderDeptScoresChart()" class="bg-white/95 text-[#14243A] rounded px-2 py-0.5 text-[11px] font-semibold">
+                  <option value="overall">Overall (Selected Months)</option>
+                  <option value="monthly">Month-wise Breakdown</option>
+                </select>
               </div>
               <div class="p-3.5 h-64">
                 <canvas id="propKaizenDeptScoreChart"></canvas>
@@ -1345,12 +1371,6 @@
                 <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-[#64748B] text-xs"></i>
                 <input type="text" id="kaizen-search-input" oninput="kaizenDisplayLimit = 100; renderKaizensTable();" placeholder="Search control no, associate, title..." class="w-full pl-8 pr-3 py-1.5 bg-white border border-[#CBD5E1] rounded-lg text-[13px] focus:outline-none focus:border-[#006BB6]">
               </div>
-              <select id="kaizen-filter-month" onchange="kaizenDisplayLimit = 100; renderKaizensTable();" class="bg-white border border-[#CBD5E1] rounded-lg px-2.5 py-1.5 text-[13px]">
-                <option value="ALL">All Months</option>
-              </select>
-              <select id="kaizen-filter-dept" onchange="kaizenDisplayLimit = 100; renderKaizensTable();" class="bg-white border border-[#CBD5E1] rounded-lg px-2.5 py-1.5 text-[13px]">
-                <option value="ALL">All Departments</option>
-              </select>
               <select id="kaizen-filter-status" onchange="kaizenDisplayLimit = 100; renderKaizensTable();" class="bg-white border border-[#CBD5E1] rounded-lg px-2.5 py-1.5 text-[13px]">
                 <option value="ALL">All Status</option>
               </select>
@@ -2760,14 +2780,14 @@
         return Number(e.tps_basic_certified || 0) === 1 || Number(e.tps_advance_certified || 0) === 1 || Number(e.practitioner_certified || 0) === 1 || Number(e.champion_certified || 0) === 1 || Number(e.current_level || 1) >= 2;
       };
 
-      const isTrained = (e) => !isCert(e) && Number(e.training_status || 0) >= 1;
+      const isTrained = (e) => isCert(e) || Number(e.training_status || 0) >= 2;
 
       const filtered = (kpiModalState.rows || []).filter(e => {
         const cert = isCert(e);
         const trained = isTrained(e);
         if (kpiModalState.statusFilter === 'certified' && !cert) return false;
         if (kpiModalState.statusFilter === 'trained' && !trained) return false;
-        if (kpiModalState.statusFilter === 'pending' && (cert || trained)) return false;
+        if (kpiModalState.statusFilter === 'pending' && trained) return false;
         if (!q) return true;
         return [e.emp_no, e.name, e.grade, e.designation, e.hierarchy_role, e.working_area]
           .some(v => String(v || '').toLowerCase().includes(q));
@@ -2778,16 +2798,18 @@
       } else {
         tbody.innerHTML = filtered.map(e => {
           const cert = isCert(e);
-          const trained = isTrained(e);
+          const tsNum = Number(e.training_status || 0);
           const isAdv = ['GL', 'AM', 'DM'].includes(e.hierarchy_role);
           const trackBadge = isAdv
             ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#FFF3E8] text-[#C25E00]">TPS Advance (${e.hierarchy_role})</span>`
             : `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#E6F7F5] text-[#00796B]">TPS Basics (${e.hierarchy_role})</span>`;
           const statusBadge = cert
             ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Certified</span>'
-            : (trained
+            : (tsNum >= 2
                 ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-300">Training Completed</span>'
-                : '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">Pending</span>');
+                : (tsNum === 1
+                    ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-[#006BB6] border border-blue-200">Enrolled / Scheduled</span>'
+                    : '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">Pending</span>'));
           return `
             <tr class="hover:bg-[#F8FAFC]">
               <td class="px-4 py-2.5 font-mono font-semibold">${e.emp_no || '-'}</td>
@@ -3413,14 +3435,129 @@
       }).join('');
     }
 
-    async function loadProposalsKaizenCharts(selectedDept) {
+    let selectedPropDepts = new Set();
+    let selectedPropMonths = new Set();
+
+    document.addEventListener('click', () => {
+      document.getElementById('prop-dept-ms-menu')?.classList.add('hidden');
+      document.getElementById('prop-month-ms-menu')?.classList.add('hidden');
+    });
+
+    function togglePropMultiSelect(kind, ev) {
+      if (ev) ev.stopPropagation();
+      const targetId = kind === 'dept' ? 'prop-dept-ms-menu' : 'prop-month-ms-menu';
+      const otherId = kind === 'dept' ? 'prop-month-ms-menu' : 'prop-dept-ms-menu';
+      document.getElementById(otherId)?.classList.add('hidden');
+      document.getElementById(targetId)?.classList.toggle('hidden');
+    }
+
+    function clearPropMultiSelect(kind) {
+      if (kind === 'dept') selectedPropDepts.clear();
+      else selectedPropMonths.clear();
+      loadProposalsKaizenCharts();
+      renderKaizensTable();
+    }
+
+    function onPropMultiOptionToggle(kind, value, checked) {
+      const targetSet = kind === 'dept' ? selectedPropDepts : selectedPropMonths;
+      if (checked) targetSet.add(value);
+      else targetSet.delete(value);
+      loadProposalsKaizenCharts();
+      renderKaizensTable();
+    }
+
+    function renderPropMultiSelectList(kind, optionsList) {
+      const targetSet = kind === 'dept' ? selectedPropDepts : selectedPropMonths;
+      const listEl = document.getElementById(kind === 'dept' ? 'prop-dept-ms-list' : 'prop-month-ms-list');
+      const lblEl = document.getElementById(kind === 'dept' ? 'prop-dept-ms-label' : 'prop-month-ms-label');
+      const opts = optionsList || [];
+      // Drop selections that no longer exist
+      Array.from(targetSet).forEach(v => { if (!opts.includes(v)) targetSet.delete(v); });
+
+      if (lblEl) {
+        if (targetSet.size === 0) lblEl.innerText = kind === 'dept' ? 'Departments: All' : 'Months: All';
+        else if (targetSet.size === 1) lblEl.innerText = Array.from(targetSet)[0];
+        else lblEl.innerText = kind === 'dept' ? `Departments (${targetSet.size})` : `Months (${targetSet.size})`;
+      }
+      if (!listEl) return;
+      if (!opts.length) {
+        listEl.innerHTML = '<div class="px-2 py-2 text-[#64748B]">No options</div>';
+        return;
+      }
+      listEl.innerHTML = opts.map(val => {
+        const chk = targetSet.has(val) ? 'checked' : '';
+        const safeAttr = escapeKaizenHtml(val);
+        const safeJs = val.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        return `
+          <label class="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[#F1F5F9] cursor-pointer">
+            <input type="checkbox" ${chk} onchange="onPropMultiOptionToggle('${kind}', '${safeJs}', this.checked)" class="rounded border-[#CBD5E1] text-[#006BB6]">
+            <span class="truncate text-[#14243A]">${safeAttr}</span>
+          </label>`;
+      }).join('');
+    }
+
+    function renderDeptScoresChart() {
+      const data = window._lastPropKaizenData;
+      const ctxDS = document.getElementById('propKaizenDeptScoreChart')?.getContext('2d');
+      if (!ctxDS || !data || typeof Chart === 'undefined') return;
+      const mode = document.getElementById('dept-score-mode-filter')?.value || 'overall';
+      if (propKaizenCharts.deptScore) propKaizenCharts.deptScore.destroy();
+
+      if (mode === 'monthly' && data.dept_scores_monthly) {
+        const palette = ['#F58220', '#006BB6', '#009D91', '#7C3AED', '#65A30D', '#E11D48', '#0284C7', '#D97706'];
+        const ds = (data.dept_scores_monthly.datasets || []).map((d, idx) => ({
+          label: d.label,
+          data: d.data,
+          backgroundColor: palette[idx % palette.length],
+          borderRadius: 3
+        }));
+        propKaizenCharts.deptScore = new Chart(ctxDS, {
+          type: 'bar',
+          data: { labels: data.dept_scores_monthly.months || [], datasets: ds },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'top', labels: { boxWidth: 9, font: { size: 9 } } } },
+            scales: {
+              y: { beginAtZero: true, ticks: { precision: 0, font: { size: 11 } } },
+              x: { ticks: { font: { size: 10 }, maxRotation: 30 } }
+            }
+          }
+        });
+        return;
+      }
+
+      propKaizenCharts.deptScore = new Chart(ctxDS, {
+        type: 'bar',
+        data: {
+          labels: data.dept_scores?.labels || [],
+          datasets: [{
+            label: 'Approved Points',
+            data: data.dept_scores?.total_points || [],
+            backgroundColor: '#F58220',
+            borderRadius: 5
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { beginAtZero: true, ticks: { precision: 0, font: { size: 11 } } },
+            x: { ticks: { font: { size: 9 }, maxRotation: 35 } }
+          }
+        }
+      });
+    }
+
+    async function loadProposalsKaizenCharts() {
       try {
         const empNo = currentUser ? currentUser.emp_no : '';
-        const deptArg = selectedDept || (document.getElementById('proposals-chart-dept-filter')?.value || 'ALL');
         const tlDeptArg = document.getElementById('tl-chart-dept-filter')?.value || 'ALL';
         const params = new URLSearchParams();
         if (empNo) params.set('emp_no', empNo);
-        if (deptArg) params.set('dept', deptArg);
+        if (selectedPropDepts.size > 0) params.set('depts', Array.from(selectedPropDepts).join(','));
+        if (selectedPropMonths.size > 0) params.set('months', Array.from(selectedPropMonths).join(','));
         if (tlDeptArg) params.set('tl_dept', tlDeptArg);
 
         const res = await fetch(`/api/proposals/kaizen_analytics?${params.toString()}`);
@@ -3436,23 +3573,19 @@
         }
 
         const badge = document.getElementById('proposals-chart-dept-badge');
-        const deptSel = document.getElementById('proposals-chart-dept-filter');
+        const deptWrap = document.getElementById('prop-dept-ms-wrap');
         if (data.is_admin) {
           if (badge) badge.classList.add('hidden');
-          if (deptSel) {
-            deptSel.classList.remove('hidden');
-            const prev = selectedDept || deptSel.value || 'ALL';
-            deptSel.innerHTML = '<option value="ALL">All Departments</option>' +
-              (data.departments || []).map(d => `<option value="${escapeKaizenHtml(d)}">${escapeKaizenHtml(d)}</option>`).join('');
-            deptSel.value = (data.departments || []).includes(prev) ? prev : 'ALL';
-          }
+          if (deptWrap) deptWrap.classList.remove('hidden');
+          renderPropMultiSelectList('dept', data.departments || []);
         } else {
-          if (deptSel) deptSel.classList.add('hidden');
+          if (deptWrap) deptWrap.classList.add('hidden');
           if (badge) {
             badge.classList.remove('hidden');
             badge.innerText = data.viewer_department || 'My Department';
           }
         }
+        renderPropMultiSelectList('month', data.months || []);
 
         const t1 = document.getElementById('prop-chart-total-1');
         if (t1) t1.innerText = `${data.total_records || 0} total`;
@@ -3573,32 +3706,8 @@
           });
         }
 
-        // 4. Department Scores (Total Points)
-        const ctxDS = document.getElementById('propKaizenDeptScoreChart')?.getContext('2d');
-        if (ctxDS) {
-          if (propKaizenCharts.deptScore) propKaizenCharts.deptScore.destroy();
-          propKaizenCharts.deptScore = new Chart(ctxDS, {
-            type: 'bar',
-            data: {
-              labels: data.dept_scores?.labels || [],
-              datasets: [{
-                label: 'Total Points',
-                data: data.dept_scores?.total_points || [],
-                backgroundColor: '#F58220',
-                borderRadius: 5
-              }]
-            },
-            options: {
-              responsive: true,
-              maintainAspectRatio: false,
-              plugins: { legend: { display: false } },
-              scales: {
-                y: { beginAtZero: true, ticks: { precision: 0, font: { size: 11 } } },
-                x: { ticks: { font: { size: 9 }, maxRotation: 35 } }
-              }
-            }
-          });
-        }
+        // 4. Department Scores (Overall for selected months or Month-wise Breakdown)
+        renderDeptScoresChart();
 
         // 5. High Value - Top Points
         const ctxP = document.getElementById('propKaizenPointsChart')?.getContext('2d');
@@ -3742,11 +3851,14 @@
       }
     }
 
+    const TPS_ELIGIBLE_ROLES = ['AE', 'TL', 'GL', 'AM', 'DM'];
+
     async function loadPromotionTab() {
       if (!employeesData.length) await fetchEmployees(currentUser ? currentUser.emp_no : 'TPS001');
       const candSelect = document.getElementById('promotion-candidate-select');
       if (candSelect) {
-        const sliceList = (employeesData.length ? employeesData : (currentUser ? [currentUser] : [])).slice(0, 200);
+        const eligible = (employeesData || []).filter(e => TPS_ELIGIBLE_ROLES.includes(e.hierarchy_role));
+        const sliceList = eligible.length ? eligible : (currentUser && TPS_ELIGIBLE_ROLES.includes(currentUser.hierarchy_role) ? [currentUser] : []);
         candSelect.innerHTML = sliceList.map(e => `<option value="${e.id}">${e.name} (#${e.emp_no}) - ${e.hierarchy_role}</option>`).join('');
         if (sliceList.length) {
           const targetId = (selectedEmpId && sliceList.some(e => e.id == selectedEmpId)) ? selectedEmpId : sliceList[0].id;
@@ -4240,8 +4352,9 @@
     async function fetchEmployees(supervisorEmpNo) {
       try {
         const sup = supervisorEmpNo || (currentUser ? currentUser.emp_no : 'TPS001');
-        const res = await fetch(`/api/employees?supervisor=${sup}&include_self=true`);
-        employeesData = await res.json();
+        const res = await fetch(`/api/employees?supervisor=${sup}&include_self=true&eligible_only=true`);
+        const rawEmps = await res.json();
+        employeesData = (Array.isArray(rawEmps) ? rawEmps : []).filter(e => TPS_ELIGIBLE_ROLES.includes(e.hierarchy_role));
         if (currentUser && (currentUser.hierarchy_role === 'AE' || currentUser.hierarchy_role === 'WT')) subordinatesData = [];
         else if (currentUser) subordinatesData = isAdminUser(currentUser) ? employeesData : employeesData.filter(e => e.emp_no !== currentUser.emp_no);
         else subordinatesData = employeesData;
@@ -4250,8 +4363,7 @@
         renderSubordinatesTable();
         populateWorkingAreaFilters();
 
-        const slice = employeesData.slice(0, 200);
-        const opts = slice.map(e => `<option value="${e.id}">${e.name} (#${e.emp_no}) - ${e.hierarchy_role}</option>`).join('');
+        const opts = employeesData.map(e => `<option value="${e.id}">${e.name} (#${e.emp_no}) - ${e.hierarchy_role}</option>`).join('');
         const promoSel = document.getElementById('promotion-candidate-select');
         const modalSel = document.getElementById('modal-komarigoto-emp');
         if (promoSel) promoSel.innerHTML = opts;
@@ -4261,6 +4373,8 @@
           if (promoSel) promoSel.value = selectedEmpId;
           renderSkillMatrix(employeesData);
           runGapAnalysis(selectedEmpId);
+        } else {
+          renderSkillMatrix([]);
         }
       } catch (e) { console.error(e); }
     }
@@ -4312,7 +4426,7 @@
     function renderSkillMatrix(employees) {
       const tbody = document.getElementById('skill-matrix-tbody');
       if (!tbody) return;
-      const list = employees || [];
+      const list = (employees || []).filter(e => TPS_ELIGIBLE_ROLES.includes(e.hierarchy_role));
       if (!list.length) { tbody.innerHTML = '<tr><td colspan="12" class="p-6 text-center text-[#64748B]">No associates found.</td></tr>'; return; }
 
       const canEditStage = isAdminUser(currentUser);
@@ -4665,21 +4779,7 @@
         kaizensData = await res.json();
         if (!Array.isArray(kaizensData)) kaizensData = [];
 
-        const monthSel = document.getElementById('kaizen-filter-month');
-        const deptSel = document.getElementById('kaizen-filter-dept');
         const statusSel = document.getElementById('kaizen-filter-status');
-        if (monthSel) {
-          const prevM = monthSel.value;
-          const months = Array.from(new Set(kaizensData.map(k => (k.month_year || '').trim()).filter(Boolean)));
-          monthSel.innerHTML = '<option value="ALL">All Months</option>' + months.map(m => `<option value="${escapeKaizenHtml(m)}">${escapeKaizenHtml(m)}</option>`).join('');
-          if (months.includes(prevM)) monthSel.value = prevM;
-        }
-        if (deptSel) {
-          const prevD = deptSel.value;
-          const depts = Array.from(new Set(kaizensData.map(k => (k.department_name || k.line || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b));
-          deptSel.innerHTML = '<option value="ALL">All Departments</option>' + depts.map(d => `<option value="${escapeKaizenHtml(d)}">${escapeKaizenHtml(d)}</option>`).join('');
-          if (depts.includes(prevD)) deptSel.value = prevD;
-        }
         if (statusSel) {
           const prevS = statusSel.value;
           const statuses = Array.from(new Set(kaizensData.map(k => (k.status || '').trim().toUpperCase()).filter(Boolean)));
@@ -4696,14 +4796,12 @@
       const tbody = document.getElementById('kaizens-tbody');
       if (!tbody) return;
       const q = (document.getElementById('kaizen-search-input')?.value || '').trim().toLowerCase();
-      const monthF = document.getElementById('kaizen-filter-month')?.value || 'ALL';
-      const deptF = document.getElementById('kaizen-filter-dept')?.value || 'ALL';
       const statusF = document.getElementById('kaizen-filter-status')?.value || 'ALL';
       const pointsSort = document.getElementById('kaizen-sort-points')?.value || 'DEFAULT';
 
       const filtered = kaizensData.filter(k => {
-        if (monthF !== 'ALL' && (k.month_year || '') !== monthF) return false;
-        if (deptF !== 'ALL' && (k.department_name || k.line || '').trim() !== deptF) return false;
+        if (selectedPropMonths.size > 0 && !selectedPropMonths.has((k.month_year || '').trim())) return false;
+        if (selectedPropDepts.size > 0 && !selectedPropDepts.has((k.department_name || k.line || '').trim())) return false;
         if (statusF !== 'ALL' && (k.status || '').toUpperCase() !== statusF.toUpperCase()) return false;
         if (q) {
           const hay = `${k.control_no || ''} ${k.emp_no || ''} ${k.emp_name || ''} ${k.work_name || ''} ${k.actions || ''} ${k.department_name || k.line || ''}`.toLowerCase();

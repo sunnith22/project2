@@ -129,9 +129,16 @@ def _match_employee(employees, raw_name, dept_hint='', allowed_roles=None):
     
 
 def _ensure_batch(cursor, batch_code, batch_name, category, level_name, start_date, end_date, status='Completed'):
-    row = cursor.execute("SELECT id FROM training_batches WHERE batch_code = ?", (batch_code,)).fetchone()
+    row = cursor.execute("SELECT id, created_by FROM training_batches WHERE batch_code = ?", (batch_code,)).fetchone()
     if row:
-        return row['id'] if isinstance(row, dict) else row[0]
+        bid = row['id'] if isinstance(row, dict) else row[0]
+        c_by = row['created_by'] if isinstance(row, dict) else row[1]
+        if c_by == 'LEGACY_IMPORT':
+            cursor.execute(
+                "UPDATE training_batches SET status = ?, start_date = ?, end_date = ? WHERE id = ?",
+                (status, start_date or '2024-11-01', end_date or start_date or '2024-11-01', bid)
+            )
+        return bid
 
     now_iso = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     cursor.execute("""
@@ -272,12 +279,24 @@ def import_legacy(basics_path=DEFAULT_BASICS, advance_path=DEFAULT_ADVANCE):
                 stage_val = max(1, min(9, stage)) if stage > 0 else 1
                 cursor.execute("""
                     UPDATE employees SET
-                        training_status = CASE WHEN COALESCE(training_status, 0) < 1 THEN 1 ELSE training_status END,
+                        training_status = CASE WHEN COALESCE(training_status, 0) < 2 THEN 2 ELSE training_status END,
                         tps_stage = CASE WHEN COALESCE(tps_stage, 0) < ? THEN ? ELSE tps_stage END
                     WHERE id = ?
                 """, (stage_val, stage_val, emp['id']))
 
     # 2. Import TPS Advance JSON
+    def _resolve_adv_batch_meta(label_str, dates_str):
+        up = (label_str or '').strip().upper()
+        if '4' in up or 'JAN' in (dates_str or '').upper():
+            return '2027-01-04', '2027-01-08', 'Scheduled'
+        if '1' in up or 'JUN' in (dates_str or '').upper():
+            return '2026-06-15', '2026-06-19', 'Completed'
+        if '2' in up or 'JUL' in (dates_str or '').upper():
+            return '2026-07-20', '2026-07-24', 'Completed'
+        if '3' in up or 'SEP' in (dates_str or '').upper():
+            return '2026-09-15', '2026-09-19', 'Completed'
+        return dates_str or '2026-06-15', dates_str or '2026-06-19', 'Completed'
+
     if advance_path and os.path.exists(advance_path):
         with open(advance_path, 'r', encoding='utf-8') as f:
             adv_data = json.load(f)
@@ -296,23 +315,40 @@ def import_legacy(basics_path=DEFAULT_BASICS, advance_path=DEFAULT_ADVANCE):
                 continue
 
             adv_matched += 1
-            adv_stage = max(1, min(9, int(rec.get('stage') or 2)))
+            s_date, e_date, batch_status = _resolve_adv_batch_meta(batch_label, batch_dates)
+            is_scheduled_only = (batch_status != 'Completed')
             batch_id = _ensure_batch(
                 cursor, batch_code, f"TPS Advance - {batch_label}",
-                'TPS Advance', 'Level 3: TPS Advance', batch_dates or '2025-06-15', batch_dates or '2025-06-19'
+                'TPS Advance', 'Level 3: TPS Advance', s_date, e_date, status=batch_status
             )
-            _upsert_enrollment(cursor, batch_id, batch_code, emp, 'TPS Advance', 'Training Completed')
-            cursor.execute("""
-                UPDATE employees SET
-                    tps_advance_certified = 0,
-                    champion_certified = 0,
-                    practitioner_certified = 0,
-                    current_level = 1,
-                    target_level = 3,
-                    training_status = 1,
-                    tps_stage = CASE WHEN COALESCE(tps_stage, 0) < ? THEN ? ELSE tps_stage END
-                WHERE id = ?
-            """, (adv_stage, adv_stage, emp['id']))
+            _upsert_enrollment(
+                cursor, batch_id, batch_code, emp, 'TPS Advance',
+                'Enrolled' if is_scheduled_only else 'Training Completed'
+            )
+            if is_scheduled_only:
+                cursor.execute("""
+                    UPDATE employees SET
+                        tps_advance_certified = 0,
+                        champion_certified = 0,
+                        practitioner_certified = 0,
+                        current_level = 1,
+                        target_level = 3,
+                        training_status = CASE WHEN COALESCE(training_status, 0) < 1 THEN 1 ELSE training_status END
+                    WHERE id = ?
+                """, (emp['id'],))
+            else:
+                adv_stage = max(1, min(9, int(rec.get('stage') or 2)))
+                cursor.execute("""
+                    UPDATE employees SET
+                        tps_advance_certified = 0,
+                        champion_certified = 0,
+                        practitioner_certified = 0,
+                        current_level = 1,
+                        target_level = 3,
+                        training_status = 2,
+                        tps_stage = CASE WHEN COALESCE(tps_stage, 0) < ? THEN ? ELSE tps_stage END
+                    WHERE id = ?
+                """, (adv_stage, adv_stage, emp['id']))
 
     # Update enrolled_count on all batches
     batches = cursor.execute("SELECT id, batch_code FROM training_batches").fetchall()

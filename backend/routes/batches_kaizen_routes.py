@@ -892,8 +892,14 @@ def get_proposals_kaizen_analytics():
     cursor = conn.cursor()
 
     emp_no_arg = (request.args.get('emp_no') or request.args.get('supervisor') or '').strip()
-    dept_filter = (request.args.get('dept') or 'ALL').strip()
+    dept_raw = (request.args.get('depts') or request.args.get('dept') or 'ALL').strip()
+    month_raw = (request.args.get('months') or request.args.get('month') or 'ALL').strip()
     tl_dept_filter = (request.args.get('tl_dept') or 'ALL').strip()
+
+    selected_depts = [x.strip() for x in dept_raw.split(',') if x.strip() and x.strip().upper() != 'ALL']
+    selected_depts_up = {x.upper() for x in selected_depts}
+    selected_months = [x.strip() for x in month_raw.split(',') if x.strip() and x.strip().upper() != 'ALL']
+    selected_months_up = {x.upper() for x in selected_months}
 
     is_admin = False
     viewer_dept = ''
@@ -932,31 +938,46 @@ def get_proposals_kaizen_analytics():
     })
 
     if is_admin:
-        if dept_filter and dept_filter.upper() != 'ALL':
-            scoped = [
+        if selected_depts_up:
+            dept_scoped = [
                 r for r in all_rows
-                if (r.get('department_name') or r.get('line') or '').strip().upper() == dept_filter.upper()
+                if (r.get('department_name') or r.get('line') or '').strip().upper() in selected_depts_up
             ]
         else:
-            scoped = all_rows
+            dept_scoped = all_rows
     else:
         vd_up = viewer_dept.upper()
         vc_up = viewer_dept_code.upper()
-        scoped = [
+        dept_scoped = [
             r for r in all_rows
             if (vd_up and (r.get('department_name') or r.get('line') or '').strip().upper() == vd_up)
             or (vc_up and (r.get('department_no') or '').strip().upper() == vc_up)
         ]
 
-    # 1. Monthly Trend + Per-Month Click Details
     def _month_sort_key(label):
         s = (label or '').strip()
-        for fmt in ('%b %Y', '%B %Y', '%b-%Y', '%Y-%m', '%m/%Y'):
+        for fmt in ('%b %Y', '%B %Y', '%b-%Y', '%Y-%m', '%m/%Y', '%b-%y', '%b %y'):
             try:
                 return _dt.strptime(s, fmt)
             except ValueError:
                 pass
         return _dt(9999, 12, 31)
+
+    all_months = sorted({
+        (r.get('month_year') or '').strip()
+        for r in dept_scoped
+        if (r.get('month_year') or '').strip()
+    }, key=_month_sort_key)
+
+    if selected_months_up:
+        scoped = [
+            r for r in dept_scoped
+            if (r.get('month_year') or '').strip().upper() in selected_months_up
+        ]
+    else:
+        scoped = dept_scoped
+
+    # 1. Monthly Trend + Per-Month Click Details
 
     approved_set = set(APPROVED_KAIZEN_STATUSES)
     month_counts = {}
@@ -1054,6 +1075,27 @@ def get_proposals_kaizen_analytics():
 
     sorted_depts = sorted(dept_agg.items(), key=lambda kv: kv[1]["proposed"], reverse=True)[:12]
     sorted_dept_scores = sorted(dept_agg.items(), key=lambda kv: kv[1]["approved_points"], reverse=True)[:12]
+
+    # Monthly-wise Department Scores (Approved Points per department across selected months)
+    dept_month_pts = {}
+    for r in scoped:
+        m_lbl = (r.get('month_year') or '').strip()
+        if not m_lbl:
+            continue
+        st_up = (r.get('status') or 'SUBMITTED').strip().upper()
+        if st_up not in approved_set:
+            continue
+        dname = (r.get('department_name') or r.get('line') or 'GD').strip() or 'GD'
+        pts_val = int(r.get('points') or 0)
+        d_map = dept_month_pts.setdefault(dname, {})
+        d_map[m_lbl] = d_map.get(m_lbl, 0) + pts_val
+
+    top_score_depts = [k for k, _ in sorted_dept_scores[:8]]
+    dept_scores_monthly_datasets = [
+        {"label": dname, "data": [dept_month_pts.get(dname, {}).get(m, 0) for m in sorted_months]}
+        for dname in top_score_depts
+    ]
+
     # Sort TL-wise from more points to less points
     sorted_tls = sorted(tl_agg.items(), key=lambda kv: (kv[1]["points"], kv[1]["proposed"]), reverse=True)[:12]
     tl_depts = sorted({
@@ -1062,10 +1104,17 @@ def get_proposals_kaizen_analytics():
         if (r.get('department_name') or r.get('line') or '').strip()
     })
 
+    dept_label = "All Departments"
+    if is_admin and selected_depts:
+        dept_label = selected_depts[0] if len(selected_depts) == 1 else f"{len(selected_depts)} Departments"
+    elif not is_admin:
+        dept_label = viewer_dept or 'My Department'
+
     return jsonify({
         "is_admin": is_admin,
-        "viewer_department": "All Departments" if is_admin and dept_filter.upper() == 'ALL' else (dept_filter if is_admin else (viewer_dept or 'My Department')),
+        "viewer_department": dept_label,
         "departments": all_depts if is_admin else ([viewer_dept] if viewer_dept else []),
+        "months": all_months,
         "tl_departments": tl_depts,
         "total_records": len(scoped),
         "monthly_trend": {
@@ -1092,6 +1141,10 @@ def get_proposals_kaizen_analytics():
             "labels": [k for k, _ in sorted_dept_scores],
             "total_points": [v["approved_points"] for _, v in sorted_dept_scores],
             "avg_points": [round(v["approved_points"] / v["approved"], 1) if v["approved"] > 0 else 0.0 for _, v in sorted_dept_scores]
+        },
+        "dept_scores_monthly": {
+            "months": sorted_months,
+            "datasets": dept_scores_monthly_datasets
         }
     })
 

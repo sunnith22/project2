@@ -138,88 +138,6 @@ def load_grade_lookup():
     return lookup
 
 
-def load_dept_code_lookup(cursor=None):
-    """Loads EMP_DEPT -> Department Name from backend/data/dept_codes.json and live kaizen_requests."""
-    lookup = {}
-    json_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'dept_codes.json')
-    if os.path.exists(json_path):
-        try:
-            with open(json_path, 'r', encoding='utf-8') as f:
-                raw_map = json.load(f)
-            if isinstance(raw_map, dict):
-                for k, v in raw_map.items():
-                    code = str(k or '').strip().upper()
-                    name = str(v or '').strip()
-                    if code and name and name != 'PRODUCTION':
-                        lookup[code] = name
-                        if code.isdigit():
-                            lookup.setdefault(code.lstrip('0') or '0', name)
-                            lookup.setdefault(code.zfill(3), name)
-        except Exception as e:
-            print(f"[TIEI EMP SYNC WARNING] Failed to load dept_codes.json: {e}")
-
-    if cursor is not None:
-        try:
-            rows = cursor.execute(
-                "SELECT department_no, department_name FROM kaizen_requests "
-                "WHERE department_no IS NOT NULL AND department_no != '' "
-                "AND department_name IS NOT NULL AND department_name != ''"
-            ).fetchall()
-            for r in rows:
-                d = dict(r) if isinstance(r, dict) else {'department_no': r[0], 'department_name': r[1]}
-                code = str(d.get('department_no') or '').strip().upper()
-                name = str(d.get('department_name') or '').strip()
-                if code and name and name.upper() != 'PRODUCTION':
-                    lookup[code] = name
-                    if code.isdigit():
-                        lookup[code.lstrip('0') or '0'] = name
-                        lookup[code.zfill(3)] = name
-        except Exception:
-            pass
-    return lookup
-
-
-def load_emp_dept_lookup(cursor=None):
-    """Loads EMP_NO -> Department Name from backend/data/emp_departments.json and kaizen_requests."""
-    lookup = {}
-    json_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'emp_departments.json')
-    if os.path.exists(json_path):
-        try:
-            with open(json_path, 'r', encoding='utf-8') as f:
-                raw_map = json.load(f)
-            if isinstance(raw_map, dict):
-                for k, v in raw_map.items():
-                    eno = _normalize_emp_no(k).upper()
-                    area = str(v or '').strip()
-                    if eno and area and area.upper() != 'PRODUCTION':
-                        lookup[eno] = area
-                        if eno.isdigit():
-                            lookup.setdefault(eno.lstrip('0') or '0', area)
-                            lookup.setdefault(eno.zfill(5), area)
-        except Exception as e:
-            print(f"[TIEI EMP SYNC WARNING] Failed to load emp_departments.json: {e}")
-
-    if cursor is not None:
-        try:
-            rows = cursor.execute(
-                "SELECT emp_no, department_name FROM kaizen_requests "
-                "WHERE emp_no IS NOT NULL AND emp_no != '' "
-                "AND department_name IS NOT NULL AND department_name != ''"
-            ).fetchall()
-            for r in rows:
-                d = dict(r) if isinstance(r, dict) else {'emp_no': r[0], 'department_name': r[1]}
-                eno = _normalize_emp_no(d.get('emp_no')).upper()
-                area = str(d.get('department_name') or '').strip()
-                if eno and area and area.upper() != 'PRODUCTION':
-                    lookup[eno] = area
-                    if eno.isdigit():
-                        lookup[eno.lstrip('0') or '0'] = area
-                        lookup[eno.zfill(5)] = area
-        except Exception:
-            pass
-    return lookup
-
-
 def is_tps_eligible_record(emp_no, grade="", explicit_desig=""):
     """
     Returns True only for AE & above eligible grades:
@@ -268,7 +186,7 @@ def _pick_field(item, *keys):
     return ''
 
 
-def sanitize_employee_record(item, grade_lookup=None, dept_code_lookup=None, emp_dept_lookup=None):
+def sanitize_employee_record(item, grade_lookup=None):
     """
     Validates and normalizes incoming TIEI API payload.
     Handles empty records, dict emails like {}, and formats employee IDs.
@@ -291,29 +209,13 @@ def sanitize_employee_record(item, grade_lookup=None, dept_code_lookup=None, emp
 
     dept_code = _pick_field(item, 'EMP_DEPT', 'dept_code') or None
 
-    explicit_dept = _pick_field(
+    dept_name = _pick_field(
         item,
-        'DEP_DEPTNAME', 'DEP_DEPT_NAME', 'DEPT_NAME', 'DEPARTMENT_NAME',
-        'DEPARTMENT', 'DEP_NAME', 'DEPT_DESC', 'DEPARTMENT_DESC',
-        'dept_name', 'working_area'
+        'DEP_DEPTNAME', 'DEPT_NAME', 'DEPARTMENT_NAME', 'DEPARTMENT',
+        'DEP_NAME', 'dept_name', 'working_area'
     )
-    dept_name = explicit_dept
-    if not dept_name and dept_code and dept_code_lookup:
-        dc_up = dept_code.strip().upper()
-        dept_name = (
-            dept_code_lookup.get(dc_up)
-            or (dept_code_lookup.get(dc_up.lstrip('0') or '0') if dc_up.isdigit() else None)
-            or (dept_code_lookup.get(dc_up.zfill(3)) if dc_up.isdigit() else None)
-            or ''
-        )
-    if not dept_name and emp_dept_lookup:
-        eno_up = emp_no.strip().upper()
-        dept_name = (
-            emp_dept_lookup.get(eno_up)
-            or (emp_dept_lookup.get(eno_up.lstrip('0') or '0') if eno_up.isdigit() else None)
-            or (emp_dept_lookup.get(eno_up.zfill(5)) if eno_up.isdigit() else None)
-            or ''
-        )
+    if not dept_name:
+        dept_name = "PRODUCTION"
 
     email = _pick_field(item, 'ADD_OFFICE_MAILID', 'email').lower()
 
@@ -335,7 +237,6 @@ def sanitize_employee_record(item, grade_lookup=None, dept_code_lookup=None, emp
         "explicit_boss_name": explicit_boss_name,
         "dept_code": dept_code,
         "working_area": dept_name,
-        "explicit_dept": bool(explicit_dept),
         "email": email,
         "grade": grade,
         "explicit_desig": explicit_desig
@@ -422,19 +323,12 @@ def sync_employees_data(conn, records, source_label="API", prune_ineligible=None
 
     now_iso = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     grade_lookup = load_grade_lookup()
-    dept_code_lookup = load_dept_code_lookup(cursor)
-    emp_dept_lookup = load_emp_dept_lookup(cursor)
 
     sanitized = []
     skipped_ineligible = 0
     boss_lookup = {}
     for r in records:
-        clean = sanitize_employee_record(
-            r,
-            grade_lookup=grade_lookup,
-            dept_code_lookup=dept_code_lookup,
-            emp_dept_lookup=emp_dept_lookup
-        )
+        clean = sanitize_employee_record(r, grade_lookup=grade_lookup)
         if not clean:
             continue
         if not is_tps_eligible_record(clean['emp_no'], clean.get('grade', ''), clean.get('explicit_desig', '')):
@@ -531,7 +425,7 @@ def sync_employees_data(conn, records, source_label="API", prune_ineligible=None
                 UPDATE employees SET
                     emp_no = ?,
                     name = ?,
-                    working_area = COALESCE(NULLIF(?, ''), NULLIF(working_area, 'PRODUCTION'), 'PRODUCTION'),
+                    working_area = ?,
                     dept_code = ?,
                     email = ?,
                     grade = COALESCE(NULLIF(?, ''), grade),
@@ -620,10 +514,7 @@ def sync_employees_data(conn, records, source_label="API", prune_ineligible=None
             except Exception:
                 pass
 
-    api_explicit_depts = sum(1 for s in sanitized if s.get('explicit_dept'))
     non_default_depts = sum(1 for s in sanitized if s.get('working_area') and s['working_area'] != 'PRODUCTION')
-    if api_explicit_depts == 0 and records and isinstance(records[0], dict):
-        print(f"[TIEI EMP SYNC NOTICE] API payload had 0 explicit DEP_DEPTNAME values (keys: {list(records[0].keys())}); resolved {non_default_depts}/{len(sanitized)} via EMP_DEPT map.")
     sample_dept = next((f"{s['emp_no']}: {s['working_area']}" for s in sanitized if s.get('working_area') and s['working_area'] != 'PRODUCTION'), 'PRODUCTION')
     return {
         "success": True,

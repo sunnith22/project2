@@ -100,6 +100,39 @@ def get_stats():
     # roles above DM (Manager/GM/VP/MD) monitor performance and are excluded from program counts.
     program_emps = [e for e in scoped_emps if e.get('hierarchy_role') in TPS_ELIGIBLE_ROLES]
 
+    # Identify associates who completed training in completed batches (excludes scheduled-only batches like Jan 2027 Batch 4)
+    completed_basic_nos = set()
+    completed_adv_nos = set()
+    try:
+        be_rows = cursor.execute("""
+            SELECT be.emp_no, be.category,
+                   COALESCE(be.completion_status, '') AS completion_status,
+                   COALESCE(tb.status, '') AS batch_status
+            FROM batch_enrollments be
+            LEFT JOIN training_batches tb ON (be.batch_id = tb.id OR be.batch_code = tb.batch_code)
+        """).fetchall()
+        for br in be_rows:
+            bd = dict(br)
+            b_eno = str(bd.get('emp_no') or '').strip().upper()
+            b_cat = str(bd.get('category') or '').strip()
+            comp_st = str(bd.get('completion_status') or '').strip().lower()
+            b_st = str(bd.get('batch_status') or '').strip().lower()
+            if not b_eno:
+                continue
+            is_done = (
+                comp_st in ('training completed', 'certified', 'completed')
+                or comp_st.startswith('stage ')
+                or (b_st == 'completed' and comp_st not in ('dropped', 'cancelled'))
+            )
+            if not is_done:
+                continue
+            if b_cat == 'TPS Advance':
+                completed_adv_nos.add(b_eno)
+            else:
+                completed_basic_nos.add(b_eno)
+    except Exception:
+        pass
+
     total_emps = len(program_emps)
     trained_emps = sum(1 for e in program_emps if (e.get('training_status') or 0) >= 2)
     assignments_sub = sum(1 for e in program_emps if (e.get('assignment_status') or 0) >= 1)
@@ -126,9 +159,10 @@ def get_stats():
         dk = map_working_area_to_dept_group(e.get('working_area'))
         b = basic_dept_map[dk]
         b["total"] += 1
-        if (e.get('training_status') or 0) >= 2:
-            b["training_completed"] += 1
         is_c = is_emp_basic_certified(e)
+        eno_u = str(e.get('emp_no') or '').strip().upper()
+        if is_c or (e.get('training_status') or 0) >= 2 or eno_u in completed_basic_nos:
+            b["training_completed"] += 1
         if is_c:
             b["certified"] += 1
         else:
@@ -179,9 +213,10 @@ def get_stats():
         dk = map_working_area_to_dept_group(e.get('working_area'))
         a = adv_dept_map[dk]
         a["total"] += 1
-        if (e.get('training_status') or 0) >= 2:
-            a["training_completed"] += 1
         is_c = is_emp_advance_certified(e)
+        eno_u = str(e.get('emp_no') or '').strip().upper()
+        if is_c or (e.get('training_status') or 0) >= 2 or eno_u in completed_adv_nos:
+            a["training_completed"] += 1
         if is_c:
             a["certified"] += 1
         else:
@@ -370,37 +405,20 @@ def get_stats():
         "cumulative_certified": cumulative_certified
     }
 
-    # Check active/legacy batch enrollments for Stage 2-9 / Training Completed tracking
-    enrolled_basic_nos = set()
-    enrolled_adv_nos = set()
-    try:
-        be_rows = cursor.execute("SELECT emp_no, category FROM batch_enrollments").fetchall()
-        for br in be_rows:
-            bd = dict(br)
-            b_eno = str(bd.get('emp_no') or '').strip().upper()
-            b_cat = str(bd.get('category') or '').strip()
-            if not b_eno:
-                continue
-            if b_cat == 'TPS Advance':
-                enrolled_adv_nos.add(b_eno)
-            else:
-                enrolled_basic_nos.add(b_eno)
-    except Exception:
-        pass
-
+    # Certified associates also completed training first, so Training Completed includes Certified
     basic_training_completed = sum(
         1 for e in basic_pool
-        if not is_emp_basic_certified(e) and (
-            (e.get('training_status') or 0) >= 1 or str(e.get('emp_no') or '').strip().upper() in enrolled_basic_nos
-        )
+        if is_emp_basic_certified(e)
+        or (e.get('training_status') or 0) >= 2
+        or str(e.get('emp_no') or '').strip().upper() in completed_basic_nos
     )
     basic_training_pct = round((basic_training_completed / len(basic_pool) * 100), 1) if basic_pool else 0.0
 
     advance_training_completed = sum(
         1 for e in advance_pool
-        if not is_emp_advance_certified(e) and (
-            (e.get('training_status') or 0) >= 1 or str(e.get('emp_no') or '').strip().upper() in enrolled_adv_nos
-        )
+        if is_emp_advance_certified(e)
+        or (e.get('training_status') or 0) >= 2
+        or str(e.get('emp_no') or '').strip().upper() in completed_adv_nos
     )
     advance_training_pct = round((advance_training_completed / len(advance_pool) * 100), 1) if advance_pool else 0.0
 
