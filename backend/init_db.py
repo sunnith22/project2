@@ -38,6 +38,7 @@ def ensure_tables(conn):
         practitioner_certified INTEGER DEFAULT 0,
         tps_basic_certified INTEGER DEFAULT 0,
         tps_advance_certified INTEGER DEFAULT 0,
+        tps_stage INTEGER DEFAULT 0,
         jishuken_1 INTEGER DEFAULT 0,
         jishuken_2 INTEGER DEFAULT 0,
         champion_eval REAL DEFAULT 0,
@@ -229,6 +230,8 @@ def ensure_app_schema(conn):
         cursor.execute("ALTER TABLE employees ADD COLUMN tps_basic_certified INTEGER DEFAULT 0")
     if 'tps_advance_certified' not in emp_cols:
         cursor.execute("ALTER TABLE employees ADD COLUMN tps_advance_certified INTEGER DEFAULT 0")
+    if 'tps_stage' not in emp_cols:
+        cursor.execute("ALTER TABLE employees ADD COLUMN tps_stage INTEGER DEFAULT 0")
 
     batch_cols = _list_columns(conn, 'training_batches')
     for col, col_def in [

@@ -208,8 +208,15 @@ def import_legacy(basics_path=DEFAULT_BASICS, advance_path=DEFAULT_ADVANCE):
             tps_advance_certified = 0,
             champion_certified = 0,
             training_status = 0,
-            current_level = 1
+            current_level = 1,
+            tps_stage = 0
         WHERE id NOT IN (SELECT emp_id FROM certifications WHERE emp_id IS NOT NULL)
+    """)
+    cursor.execute("""
+        UPDATE employees SET
+            tps_stage = 10
+        WHERE (COALESCE(tps_basic_certified, 0) = 1 OR COALESCE(tps_advance_certified, 0) = 1)
+          AND COALESCE(tps_stage, 0) < 10
     """)
 
     basics_matched, basics_unmatched = 0, []
@@ -256,16 +263,19 @@ def import_legacy(basics_path=DEFAULT_BASICS, advance_path=DEFAULT_ADVANCE):
                         practitioner_certified = 1,
                         current_level = CASE WHEN COALESCE(current_level, 1) < 2 THEN 2 ELSE current_level END,
                         target_level = CASE WHEN COALESCE(target_level, 2) < 3 THEN 3 ELSE target_level END,
-                        training_status = 2
+                        training_status = 2,
+                        tps_stage = 10
                     WHERE id = ?
                 """, (emp['id'],))
                 _issue_cert(cursor, emp, 'TPS Basics', batch_code, batch_date)
             else:
+                stage_val = max(1, min(9, stage)) if stage > 0 else 1
                 cursor.execute("""
                     UPDATE employees SET
-                        training_status = CASE WHEN COALESCE(training_status, 0) < 1 THEN 1 ELSE training_status END
+                        training_status = CASE WHEN COALESCE(training_status, 0) < 1 THEN 1 ELSE training_status END,
+                        tps_stage = CASE WHEN COALESCE(tps_stage, 0) < ? THEN ? ELSE tps_stage END
                     WHERE id = ?
-                """, (emp['id'],))
+                """, (stage_val, stage_val, emp['id']))
 
     # 2. Import TPS Advance JSON
     if advance_path and os.path.exists(advance_path):
@@ -286,6 +296,7 @@ def import_legacy(basics_path=DEFAULT_BASICS, advance_path=DEFAULT_ADVANCE):
                 continue
 
             adv_matched += 1
+            adv_stage = max(1, min(9, int(rec.get('stage') or 2)))
             batch_id = _ensure_batch(
                 cursor, batch_code, f"TPS Advance - {batch_label}",
                 'TPS Advance', 'Level 3: TPS Advance', batch_dates or '2025-06-15', batch_dates or '2025-06-19'
@@ -298,9 +309,10 @@ def import_legacy(basics_path=DEFAULT_BASICS, advance_path=DEFAULT_ADVANCE):
                     practitioner_certified = 0,
                     current_level = 1,
                     target_level = 3,
-                    training_status = 1
+                    training_status = 1,
+                    tps_stage = CASE WHEN COALESCE(tps_stage, 0) < ? THEN ? ELSE tps_stage END
                 WHERE id = ?
-            """, (emp['id'],))
+            """, (adv_stage, adv_stage, emp['id']))
 
     # Update enrolled_count on all batches
     batches = cursor.execute("SELECT id, batch_code FROM training_batches").fetchall()

@@ -1,4 +1,5 @@
 import os
+import re
 import json
 import time
 import math
@@ -11,7 +12,8 @@ from emp_sync import (
     sync_employees_data,
     fetch_and_sync_from_api,
     resolve_unknown_employee_from_api,
-    ensure_sync_columns
+    ensure_sync_columns,
+    trigger_debounced_emp_sync
 )
 from kaizen_sync import (
     sync_kaizens_data,
@@ -32,6 +34,7 @@ employees_bp = Blueprint('employees_bp', __name__)
 
 @employees_bp.route('/api/employees')
 def get_employees():
+    trigger_debounced_emp_sync(get_db)
     supervisor = request.args.get('supervisor') or request.args.get('current_user')
     include_self = request.args.get('include_self', 'true').lower() == 'true'
     area = request.args.get('area')
@@ -42,6 +45,7 @@ def get_employees():
     eligible_only = request.args.get('eligible_only', 'false').lower() == 'true'
 
     conn = get_db()
+    ensure_app_schema(conn)
     cursor = conn.cursor()
 
     allowed_emp_nos = None
@@ -119,6 +123,31 @@ def get_employees():
                     cur[1] += 1
                 cur[2] += pts
 
+    # Batch enrollment stage fallback map
+    enroll_stage_by_eno = {}
+    try:
+        be_rows = cursor.execute("SELECT UPPER(COALESCE(emp_no, '')) AS emp_no, completion_status FROM batch_enrollments").fetchall()
+        for br in be_rows:
+            bd = dict(br)
+            eno_b = (bd.get('emp_no') or '').strip().upper()
+            st_txt = str(bd.get('completion_status') or '').strip()
+            if not eno_b:
+                continue
+            stg = 0
+            m_stg = re.search(r'stage\s*(\d+)', st_txt, re.IGNORECASE)
+            if m_stg:
+                stg = max(1, min(10, int(m_stg.group(1))))
+            elif st_txt.lower() in ('certified', 'completed'):
+                stg = 10
+            elif 'training completed' in st_txt.lower():
+                stg = 2
+            elif st_txt:
+                stg = 1
+            if stg > enroll_stage_by_eno.get(eno_b, 0):
+                enroll_stage_by_eno[eno_b] = stg
+    except Exception:
+        pass
+
     for e in emps:
         eno = str(e.get('emp_no') or '').strip().upper()
         agg = kzn_by_eid.get(e['id']) or kzn_by_eno.get(eno) or (kzn_by_eno.get(eno.zfill(5)) if eno.isdigit() else None)
@@ -132,6 +161,24 @@ def get_employees():
             app_c = int(e.get('kaizens_approved') or 0)
             e['total_kaizen_points'] = 0
             e['avg_kaizen_points'] = 0.0
+
+        # Resolve TPS stage (1-10, or 0 if not started)
+        if is_emp_basic_certified(e) or is_emp_advance_certified(e):
+            e['tps_stage'] = 10
+        else:
+            db_stage = int(e.get('tps_stage') or 0)
+            if db_stage > 0:
+                e['tps_stage'] = max(1, min(10, db_stage))
+            else:
+                be_stg = enroll_stage_by_eno.get(eno, 0)
+                if be_stg > 0:
+                    e['tps_stage'] = be_stg
+                elif int(e.get('training_status') or 0) >= 2:
+                    e['tps_stage'] = 2
+                elif int(e.get('training_status') or 0) == 1:
+                    e['tps_stage'] = 1
+                else:
+                    e['tps_stage'] = 0
 
     conn.close()
     return jsonify(emps)
@@ -191,14 +238,25 @@ def update_journey(emp_id):
         'training_status', 'pre_test_score', 'post_test_score', 'assignment_status',
         'presentation_mgr', 'presentation_vp', 'presentation_dmd',
         'practitioner_certified', 'jishuken_1', 'jishuken_2',
-        'champion_eval', 'champion_certified', 'current_level', 'target_level'
+        'champion_eval', 'champion_certified', 'current_level', 'target_level',
+        'tps_stage'
     ]
     if field not in allowed_fields:
         return jsonify({"error": "Invalid field"}), 400
 
     conn = get_db()
+    ensure_app_schema(conn)
     cursor = conn.cursor()
-    cursor.execute(f'UPDATE employees SET {field} = ? WHERE id = ?', (val, emp_id))
+    if field == 'tps_stage':
+        try:
+            stage_val = max(0, min(10, int(val)))
+        except (TypeError, ValueError):
+            conn.close()
+            return jsonify({"error": "tps_stage must be an integer between 0 and 10"}), 400
+        trn_val = 2 if stage_val >= 2 else (1 if stage_val == 1 else 0)
+        cursor.execute('UPDATE employees SET tps_stage = ?, training_status = ? WHERE id = ?', (stage_val, trn_val, emp_id))
+    else:
+        cursor.execute(f'UPDATE employees SET {field} = ? WHERE id = ?', (val, emp_id))
 
     # Auto logic check: If presentation_mgr and presentation_vp are completed, award practitioner cert
     emp = cursor.execute('SELECT * FROM employees WHERE id = ?', (emp_id,)).fetchone()

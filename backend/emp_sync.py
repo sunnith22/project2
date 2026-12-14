@@ -60,6 +60,8 @@ def ensure_sync_columns(conn):
         cursor.execute("ALTER TABLE employees ADD COLUMN tps_basic_certified INTEGER DEFAULT 0")
     if 'tps_advance_certified' not in cols:
         cursor.execute("ALTER TABLE employees ADD COLUMN tps_advance_certified INTEGER DEFAULT 0")
+    if 'tps_stage' not in cols:
+        cursor.execute("ALTER TABLE employees ADD COLUMN tps_stage INTEGER DEFAULT 0")
     conn.commit()
 
 # ==============================================================================
@@ -161,6 +163,29 @@ def is_tps_eligible_record(emp_no, grade="", explicit_desig=""):
     ))
 
 
+def _pick_field(item, *keys):
+    """Extracts first non-empty string field matching any candidate key (exact or case-insensitive)."""
+    if not isinstance(item, dict):
+        return ''
+    for k in keys:
+        if k in item:
+            v = item.get(k)
+            if v is not None and not isinstance(v, (dict, list, bool)):
+                s = str(v).strip()
+                if s and s.lower() not in ('null', 'none', '{}'):
+                    return s
+    lower_map = {str(k).strip().lower(): v for k, v in item.items()}
+    for k in keys:
+        lk = str(k).strip().lower()
+        if lk in lower_map:
+            v = lower_map.get(lk)
+            if v is not None and not isinstance(v, (dict, list, bool)):
+                s = str(v).strip()
+                if s and s.lower() not in ('null', 'none', '{}'):
+                    return s
+    return ''
+
+
 def sanitize_employee_record(item, grade_lookup=None):
     """
     Validates and normalizes incoming TIEI API payload.
@@ -169,38 +194,32 @@ def sanitize_employee_record(item, grade_lookup=None):
     if not isinstance(item, dict):
         return None
 
-    emp_no = _normalize_emp_no(item.get('EMP_NO') or item.get('emp_no') or '')
-    if not emp_no or emp_no.lower() in ('null', 'none', '{}'):
+    emp_no = _normalize_emp_no(_pick_field(item, 'EMP_NO', 'emp_no'))
+    if not emp_no:
         return None  # Skip metadata or header objects lacking EMP_NO
 
-    name = str(item.get('EMP_NAME') or item.get('name') or '').strip().upper()
+    name = _pick_field(item, 'EMP_NAME', 'name').upper()
     if not name:
         name = f"ASSOCIATE {emp_no}"
 
-    boss_emp_no = _normalize_emp_no(item.get('EMP_BOSS') or item.get('reports_to') or '')
+    boss_emp_no = _normalize_emp_no(_pick_field(item, 'EMP_BOSS', 'reports_to', 'reports_to_emp_no'))
     if not boss_emp_no or boss_emp_no.lower() in ('null', 'none', '{}'):
         boss_emp_no = None
 
-    dept_code = str(item.get('EMP_DEPT') or item.get('dept_code') or '').strip()
-    if dept_code.lower() in ('null', 'none', '{}'):
-        dept_code = None
+    dept_code = _pick_field(item, 'EMP_DEPT', 'dept_code') or None
 
-    dept_name = str(item.get('DEP_DEPTNAME') or item.get('dept_name') or item.get('working_area') or '').strip()
-    if not dept_name or dept_name.lower() in ('null', 'none', '{}'):
+    dept_name = _pick_field(
+        item,
+        'DEP_DEPTNAME', 'DEPT_NAME', 'DEPARTMENT_NAME', 'DEPARTMENT',
+        'DEP_NAME', 'dept_name', 'working_area'
+    )
+    if not dept_name:
         dept_name = "PRODUCTION"
 
-    # ADD_OFFICE_MAILID can be string or empty dict {}
-    raw_email = item.get('ADD_OFFICE_MAILID') or item.get('email')
-    email = ""
-    if isinstance(raw_email, str):
-        email = raw_email.strip().lower()
+    email = _pick_field(item, 'ADD_OFFICE_MAILID', 'email').lower()
 
-    # Grade & explicit designation from API payload (or fallback grade_lookup)
-    raw_grade = item.get('GRADE') or item.get('EMP_GRADE') or item.get('grade') or ''
-    grade = str(raw_grade).strip().upper() if isinstance(raw_grade, str) and raw_grade.strip().lower() not in ('null', 'none', '{}') else ''
-
-    raw_desig = item.get('DESIGNATION') or item.get('EMP_DESIG') or item.get('designation') or ''
-    explicit_desig = str(raw_desig).strip() if isinstance(raw_desig, str) and raw_desig.strip().lower() not in ('null', 'none', '{}') else ''
+    grade = _pick_field(item, 'GRADE', 'EMP_GRADE', 'grade').upper()
+    explicit_desig = _pick_field(item, 'DESIGNATION', 'EMP_DESIG', 'designation')
 
     if grade_lookup and (not grade or not explicit_desig):
         lu = grade_lookup.get(emp_no) or grade_lookup.get(emp_no.zfill(5) if emp_no.isdigit() else emp_no)
@@ -283,14 +302,20 @@ def sync_employees_data(conn, records, source_label="API", prune_ineligible=None
     cursor = conn.cursor()
 
     if not isinstance(records, list):
-        if isinstance(records, dict) and 'data' in records:
-            records = records['data']
-        elif isinstance(records, dict) and 'records' in records:
-            records = records['records']
-        elif isinstance(records, dict) and 'employees' in records:
-            records = records['employees']
-        elif isinstance(records, dict) and ('EMP_NO' in records or 'emp_no' in records):
-            records = [records]
+        if isinstance(records, dict):
+            lower_keys = {str(k).strip().lower(): v for k, v in records.items()}
+            if isinstance(lower_keys.get('data'), list):
+                records = lower_keys['data']
+            elif isinstance(lower_keys.get('records'), list):
+                records = lower_keys['records']
+            elif isinstance(lower_keys.get('employees'), list):
+                records = lower_keys['employees']
+            elif isinstance(lower_keys.get('items'), list):
+                records = lower_keys['items']
+            elif 'emp_no' in lower_keys:
+                records = [records]
+            else:
+                raise ValueError("Employee API response must be a JSON array or have a 'data' array")
         else:
             raise ValueError("Employee API response must be a JSON array or have a 'data' array")
 
@@ -376,10 +401,13 @@ def sync_employees_data(conn, records, source_label="API", prune_ineligible=None
             variants.append(emp_no.zfill(5))
         variants = list(set(variants))
         placeholders = ','.join(['?'] * len(variants))
-        exists = cursor.execute(f"SELECT id, hierarchy_role, hierarchy_rank, boss_name, email FROM employees WHERE emp_no IN ({placeholders})", variants).fetchone()
+        exists = cursor.execute(
+            f"SELECT id, hierarchy_role, hierarchy_rank, boss_name, email FROM employees WHERE emp_no IN ({placeholders}) ORDER BY CASE WHEN emp_no = ? THEN 0 ELSE 1 END",
+            variants + [emp_no]
+        ).fetchone()
 
         if exists:
-            # Safe Update: DO NOT touch TPS scores, levels, or certifications!
+            # Safe Update: DO NOT touch TPS scores, levels, stages, or certifications!
             emp_id = exists['id'] if isinstance(exists, dict) else exists[0]
             existing_boss_name = exists['boss_name'] if isinstance(exists, dict) else exists[3]
             existing_email = exists['email'] if isinstance(exists, dict) else exists[4]
@@ -403,6 +431,8 @@ def sync_employees_data(conn, records, source_label="API", prune_ineligible=None
                     last_synced_at = ?
                 WHERE id = ?
             """, (emp_no, name, working_area, dept_code, final_email, grade, boss_no, final_boss_name, role, rank, designation, now_iso, emp_id))
+            if working_area and working_area != 'PRODUCTION':
+                cursor.execute("UPDATE batch_enrollments SET working_area = ? WHERE emp_id = ?", (working_area, emp_id))
             updated += 1
         else:
             cursor.execute("""
@@ -428,7 +458,7 @@ def sync_employees_data(conn, records, source_label="API", prune_ineligible=None
                     0, 0,
                     0, 0, 0, 70.0,
                     'tiei123',
-                    None,
+                    NULL,
                     ?
                 )
             """, (
@@ -614,3 +644,35 @@ def start_background_sync_scheduler(get_db_fn, extra_sync_fns=None):
 
     thread = threading.Thread(target=worker, daemon=True, name="TIEI_Employee_Sync_Worker")
     thread.start()
+
+
+_SYNC_TRIGGER_LOCK = threading.Lock()
+_LAST_DEBOUNCED_SYNC_AT = 0.0
+
+
+def trigger_debounced_emp_sync(get_db_fn, cooldown_seconds=60):
+    """Triggers a non-blocking background employee API sync if cooldown has elapsed."""
+    global _LAST_DEBOUNCED_SYNC_AT
+    if not getattr(config, 'TIEI_EMP_API_URL', '').strip():
+        return False
+
+    now = time.time()
+    with _SYNC_TRIGGER_LOCK:
+        if now - _LAST_DEBOUNCED_SYNC_AT < cooldown_seconds:
+            return False
+        _LAST_DEBOUNCED_SYNC_AT = now
+
+    def _run():
+        try:
+            conn = get_db_fn()
+            res = fetch_and_sync_from_api(conn)
+            conn.close()
+            print(
+                f"[TIEI EMP SYNC REFRESH] API 1 sync: {res.get('valid_processed')} records "
+                f"({res.get('new_inserted')} new, {res.get('updated')} updated)."
+            )
+        except Exception as e:
+            print(f"[TIEI EMP SYNC REFRESH WARNING] Background sync failed: {e}")
+
+    threading.Thread(target=_run, daemon=True, name="TIEI_Debounced_Emp_Sync").start()
+    return True

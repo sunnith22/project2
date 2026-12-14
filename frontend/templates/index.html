@@ -1518,6 +1518,20 @@
               <option value="AM">AM (TPS Advance)</option>
               <option value="DM">DM (TPS Advance)</option>
             </select>
+            <select id="matrix-filter-stage" onchange="filterSkillMatrix()" class="bg-white border border-[#CBD5E1] rounded-lg px-3 py-1.5 text-[13px] font-medium text-[#14243A]">
+              <option value="ALL">All Stages (1–10)</option>
+              <option value="0">Not Started</option>
+              <option value="1">1. Training + Post Test</option>
+              <option value="2">2. Study Process</option>
+              <option value="3">3. Prioritise Komarigoto</option>
+              <option value="4">4. Analyse &amp; Countermeasure</option>
+              <option value="5">5. Implement &amp; Standardise</option>
+              <option value="6">6. TPS Board Prep</option>
+              <option value="7">7. Sup/Mgr Review</option>
+              <option value="8">8. Trainer Review</option>
+              <option value="9">9. Top Mgmt Presentation</option>
+              <option value="10">10. Certification</option>
+            </select>
           </div>
 
           <div class="overflow-x-auto border border-[#E2E8F0] rounded-lg">
@@ -1530,6 +1544,7 @@
                   <th class="py-2.5 px-3">Role / Designation</th>
                   <th class="py-2.5 px-3">Supervisor</th>
                   <th class="py-2.5 px-3 text-center">Eligible Track</th>
+                  <th class="py-2.5 px-3">Stage (1–10)</th>
                   <th class="py-2.5 px-3 text-center">TPS Basics</th>
                   <th class="py-2.5 px-3 text-center">TPS Advance</th>
                   <th class="py-2.5 px-3 text-center">Post-Test</th>
@@ -4245,19 +4260,70 @@
       } catch (e) { console.error(e); }
     }
 
+    const TPS_STAGE_LABELS = {
+      0: 'Not Started',
+      1: '1. Training + Post Test',
+      2: '2. Study Process',
+      3: '3. Prioritise Komarigoto',
+      4: '4. Analyse & Countermeasure',
+      5: '5. Implement & Standardise',
+      6: '6. TPS Board Prep',
+      7: '7. Sup/Mgr Review',
+      8: '8. Trainer Review',
+      9: '9. Top Mgmt Presentation',
+      10: '10. Certification'
+    };
+
+    function getTpsStageBadgeClass(stg) {
+      if (stg >= 10) return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+      if (stg >= 7) return 'bg-amber-100 text-amber-800 border-amber-200';
+      if (stg >= 2) return 'bg-[#EBF3FB] text-[#006BB6] border-blue-200';
+      if (stg === 1) return 'bg-indigo-50 text-indigo-700 border-indigo-200';
+      return 'bg-slate-100 text-[#64748B] border-slate-200';
+    }
+
+    async function updateEmployeeStage(empId, stageVal) {
+      const val = Number(stageVal);
+      try {
+        const res = await fetch(`/api/employees/${empId}/journey_update`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ field: 'tps_stage', value: val })
+        });
+        const updated = await res.json();
+        if (updated && !updated.error) {
+          const target = (employeesData || []).find(item => item.id === empId);
+          if (target) {
+            target.tps_stage = updated.tps_stage ?? val;
+            target.training_status = updated.training_status ?? target.training_status;
+          }
+          filterSkillMatrix();
+          fetchStats(currentUser ? currentUser.emp_no : 'TPS001');
+        }
+      } catch (e) { console.error('Stage update failed:', e); }
+    }
+
     let skillMatrixLimit = 50;
     function renderSkillMatrix(employees) {
       const tbody = document.getElementById('skill-matrix-tbody');
       if (!tbody) return;
       const list = employees || [];
-      if (!list.length) { tbody.innerHTML = '<tr><td colspan="11" class="p-6 text-center text-[#64748B]">No associates found.</td></tr>'; return; }
+      if (!list.length) { tbody.innerHTML = '<tr><td colspan="12" class="p-6 text-center text-[#64748B]">No associates found.</td></tr>'; return; }
 
+      const canEditStage = isAdminUser(currentUser);
       const rows = list.slice(0, skillMatrixLimit).map(e => {
         const trackBadge = ['AE', 'TL'].includes(e.hierarchy_role)
           ? '<span class="px-2 py-0.5 rounded text-xs font-semibold bg-[#E6F7F5] text-[#009D91]">TPS Basics</span>'
           : (['GL', 'AM', 'DM'].includes(e.hierarchy_role) ? '<span class="px-2 py-0.5 rounded text-xs font-semibold bg-orange-50 text-[#F58220]">TPS Advance</span>' : '<span class="text-[#64748B]">-</span>');
         const isBasic = e.tps_basic_certified === 1 || (['AE', 'TL'].includes(e.hierarchy_role) && (e.practitioner_certified === 1 || e.current_level >= 2));
         const isAdv = e.tps_advance_certified === 1 || (['GL', 'AM', 'DM'].includes(e.hierarchy_role) && (e.champion_certified === 1 || e.practitioner_certified === 1 || e.current_level >= 2));
+        const stg = (isBasic || isAdv) ? 10 : Math.max(0, Math.min(10, Number(e.tps_stage || 0)));
+        const stgCls = getTpsStageBadgeClass(stg);
+        const stgCell = canEditStage
+          ? `<select onchange="updateEmployeeStage(${e.id}, this.value)" class="px-2 py-1 rounded-md text-xs font-semibold border cursor-pointer focus:outline-none ${stgCls}">
+              ${Object.entries(TPS_STAGE_LABELS).map(([k, lbl]) => `<option value="${k}" ${Number(k) === stg ? 'selected' : ''}>${lbl}</option>`).join('')}
+            </select>`
+          : `<span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold border ${stgCls}">${TPS_STAGE_LABELS[stg] || 'Not Started'}</span>`;
         const avgPts = Number(e.avg_kaizen_points || 0).toFixed(1);
         const ptsTip = `${e.total_kaizen_points || 0} total pts / ${e.kaizens_approved || 0} approved`;
 
@@ -4269,6 +4335,7 @@
             <td class="py-2.5 px-3 text-[#64748B]"><b class="text-[#14243A]">${e.hierarchy_role}</b> &bull; ${e.designation || ''}</td>
             <td class="py-2.5 px-3 text-[#64748B]">${e.boss_name ? e.boss_name.split('(')[0].trim() : '-'}</td>
             <td class="py-2.5 px-3 text-center">${trackBadge}</td>
+            <td class="py-2.5 px-3">${stgCell}</td>
             <td class="py-2.5 px-3 text-center">${isBasic ? '<span class="px-2 py-0.5 rounded text-xs font-semibold bg-emerald-100 text-emerald-800">Certified</span>' : '<span class="text-[#CBD5E1]">-</span>'}</td>
             <td class="py-2.5 px-3 text-center">${isAdv ? '<span class="px-2 py-0.5 rounded text-xs font-semibold bg-orange-100 text-[#C2410C]">Certified</span>' : '<span class="text-[#CBD5E1]">-</span>'}</td>
             <td class="py-2.5 px-3 text-center font-mono">${e.post_test_score || 0}%</td>
@@ -4278,7 +4345,7 @@
       });
 
       if (list.length > skillMatrixLimit) {
-        rows.push(`<tr><td colspan="11" class="p-3 text-center bg-[#F4F7FA] text-xs"><span class="text-[#64748B] mr-2">Showing ${skillMatrixLimit} of ${list.length}</span><button onclick="skillMatrixLimit += 100; filterSkillMatrix();" class="px-3 py-1 bg-white border border-[#CBD5E1] rounded font-semibold">Load More (+100)</button><button onclick="skillMatrixLimit = ${list.length}; filterSkillMatrix();" class="ml-2 px-3 py-1 bg-[#006BB6] text-white rounded font-semibold">Show All</button></td></tr>`);
+        rows.push(`<tr><td colspan="12" class="p-3 text-center bg-[#F4F7FA] text-xs"><span class="text-[#64748B] mr-2">Showing ${skillMatrixLimit} of ${list.length}</span><button onclick="skillMatrixLimit += 100; filterSkillMatrix();" class="px-3 py-1 bg-white border border-[#CBD5E1] rounded font-semibold">Load More (+100)</button><button onclick="skillMatrixLimit = ${list.length}; filterSkillMatrix();" class="ml-2 px-3 py-1 bg-[#006BB6] text-white rounded font-semibold">Show All</button></td></tr>`);
       }
       tbody.innerHTML = rows.join('');
     }
@@ -4286,12 +4353,17 @@
     function filterSkillMatrix() {
       const area = document.getElementById('matrix-filter-area')?.value || 'ALL';
       const role = document.getElementById('matrix-filter-level')?.value || 'ALL';
+      const stgFilter = document.getElementById('matrix-filter-stage')?.value || 'ALL';
       const q = (document.getElementById('matrix-search')?.value || '').toLowerCase().trim();
-      renderSkillMatrix((employeesData || []).filter(e =>
-        (area === 'ALL' || e.working_area === area) &&
-        (role === 'ALL' || e.hierarchy_role === role) &&
-        (!q || (e.name || '').toLowerCase().includes(q) || (e.emp_no || '').toLowerCase().includes(q) || (e.boss_name || '').toLowerCase().includes(q))
-      ));
+      renderSkillMatrix((employeesData || []).filter(e => {
+        const isBasic = e.tps_basic_certified === 1 || (['AE', 'TL'].includes(e.hierarchy_role) && (e.practitioner_certified === 1 || e.current_level >= 2));
+        const isAdv = e.tps_advance_certified === 1 || (['GL', 'AM', 'DM'].includes(e.hierarchy_role) && (e.champion_certified === 1 || e.practitioner_certified === 1 || e.current_level >= 2));
+        const effStage = (isBasic || isAdv) ? 10 : Math.max(0, Math.min(10, Number(e.tps_stage || 0)));
+        return (area === 'ALL' || e.working_area === area) &&
+          (role === 'ALL' || e.hierarchy_role === role) &&
+          (stgFilter === 'ALL' || effStage === Number(stgFilter)) &&
+          (!q || (e.name || '').toLowerCase().includes(q) || (e.emp_no || '').toLowerCase().includes(q) || (e.boss_name || '').toLowerCase().includes(q));
+      }));
     }
 
     // ==========================================

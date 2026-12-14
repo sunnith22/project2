@@ -11,7 +11,8 @@ from emp_sync import (
     sync_employees_data,
     fetch_and_sync_from_api,
     resolve_unknown_employee_from_api,
-    ensure_sync_columns
+    ensure_sync_columns,
+    trigger_debounced_emp_sync
 )
 from kaizen_sync import (
     sync_kaizens_data,
@@ -32,6 +33,7 @@ dashboard_bp = Blueprint('dashboard_bp', __name__)
 
 @dashboard_bp.route('/api/stats')
 def get_stats():
+    trigger_debounced_emp_sync(get_db)
     supervisor = request.args.get('supervisor') or request.args.get('current_user') or request.args.get('emp_no')
     conn = get_db()
     ensure_app_schema(conn)
