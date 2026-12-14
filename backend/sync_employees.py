@@ -15,6 +15,7 @@ import sqlite3
 # Add backend directory to sys.path
 sys.path.insert(0, os.path.dirname(__file__))
 import config
+from database import get_db
 from emp_sync import sync_employees_data, fetch_and_sync_from_api, ensure_sync_columns
 
 DB_PATH = os.path.join(os.path.dirname(__file__), 'tps_database.db')
@@ -27,15 +28,18 @@ def main():
 
     parser.add_argument("--token", "-t", default=config.TIEI_EMP_API_KEY, help="Bearer token or API key for remote API authentication")
     parser.add_argument("--header", "-H", action="append", help="Custom HTTP headers in 'Key: Value' format")
-    parser.add_argument("--db", default=DB_PATH, help="Target SQLite database path")
+    parser.add_argument("--db", default=None, help="Optional SQLite database path (defaults to active PostgreSQL/SQLite config)")
 
     args = parser.parse_args()
 
-    if not os.path.exists(args.db):
-        print(f"[ERROR] Database file not found at: {args.db}")
-        sys.exit(1)
-
-    conn = sqlite3.connect(args.db)
+    if args.db:
+        if not os.path.exists(args.db):
+            print(f"[ERROR] Database file not found at: {args.db}")
+            sys.exit(1)
+        conn = sqlite3.connect(args.db)
+        conn.row_factory = sqlite3.Row
+    else:
+        conn = get_db()
     ensure_sync_columns(conn)
 
     try:
@@ -72,6 +76,7 @@ def main():
         print(f" Valid Processed:  {result['valid_processed']}")
         print(f" New Inserted:     {result['new_inserted']}")
         print(f" Updated:          {result['updated']}")
+        print(f" With Department:  {result.get('non_default_depts', 0)} / {result['valid_processed']} (sample: {result.get('sample_dept', '-')})")
         print("=======================================================\n")
 
     except Exception as e:

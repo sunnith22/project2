@@ -96,7 +96,7 @@ ELIGIBLE_GRADE_MAP = {
     'DMD': ('Manager', 1, 'Deputy Managing Director'),
 }
 
-ADMIN_EMP_NOS = {'25308', '25145', '25570'}
+ADMIN_EMP_NOS = {'TPS001', '25308', '25145', '25570'}
 TPS_TRAINER_EMP_NOS = {'25570'}
 
 _INELIGIBLE_DESIG_KEYWORDS = (
@@ -432,7 +432,7 @@ def sync_employees_data(conn, records, source_label="API", prune_ineligible=None
                 WHERE id = ?
             """, (emp_no, name, working_area, dept_code, final_email, grade, boss_no, final_boss_name, role, rank, designation, now_iso, emp_id))
             if working_area and working_area != 'PRODUCTION':
-                cursor.execute("UPDATE batch_enrollments SET working_area = ? WHERE emp_id = ?", (working_area, emp_id))
+                pass  # Propagated safely after employee commit
             updated += 1
         else:
             cursor.execute("""
@@ -468,24 +468,50 @@ def sync_employees_data(conn, records, source_label="API", prune_ineligible=None
             ))
             inserted += 1
 
+    # Commit all employee upserts BEFORE optional pruning / secondary table propagation
+    # so a foreign-key constraint during pruning can never roll back DEP_DEPTNAME updates.
+    conn.commit()
+
+    # Safely keep batch_enrollments working_area aligned
+    try:
+        for s in sanitized:
+            wa = s.get('working_area')
+            if wa and wa != 'PRODUCTION':
+                cursor.execute("UPDATE batch_enrollments SET working_area = ? WHERE UPPER(emp_no) = ?", (wa, s['emp_no'].upper()))
+        conn.commit()
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+
     # Prune ineligible employees on full roster syncs (keeps admin accounts)
     removed = 0
     if prune_ineligible is None:
         prune_ineligible = len(records) > 50
     if prune_ineligible and sanitized:
-        eligible_nos = {s['emp_no'] for s in sanitized} | ADMIN_EMP_NOS
-        all_db_rows = cursor.execute("SELECT id, emp_no FROM employees").fetchall()
-        to_delete = []
-        for row in all_db_rows:
-            r_id = row['id'] if isinstance(row, dict) else row[0]
-            r_no = str(row['emp_no'] if isinstance(row, dict) else row[1]).strip()
-            if r_no not in eligible_nos and (not r_no.isdigit() or r_no.zfill(5) not in eligible_nos):
-                to_delete.append((r_id,))
-        if to_delete:
-            cursor.executemany("DELETE FROM employees WHERE id = ?", to_delete)
-            removed = len(to_delete)
+        try:
+            eligible_nos = {s['emp_no'] for s in sanitized} | ADMIN_EMP_NOS
+            all_db_rows = cursor.execute("SELECT id, emp_no FROM employees").fetchall()
+            to_delete = []
+            for row in all_db_rows:
+                r_id = row['id'] if isinstance(row, dict) else row[0]
+                r_no = str(row['emp_no'] if isinstance(row, dict) else row[1]).strip()
+                if r_no not in eligible_nos and (not r_no.isdigit() or r_no.zfill(5) not in eligible_nos):
+                    to_delete.append((r_id,))
+            if to_delete:
+                cursor.executemany("DELETE FROM employees WHERE id = ?", to_delete)
+                conn.commit()
+                removed = len(to_delete)
+        except Exception as prune_err:
+            print(f"[TIEI EMP SYNC WARNING] Prune skipped (foreign key reference): {prune_err}")
+            try:
+                conn.rollback()
+            except Exception:
+                pass
 
-    conn.commit()
+    non_default_depts = sum(1 for s in sanitized if s.get('working_area') and s['working_area'] != 'PRODUCTION')
+    sample_dept = next((f"{s['emp_no']}: {s['working_area']}" for s in sanitized if s.get('working_area') and s['working_area'] != 'PRODUCTION'), 'PRODUCTION')
     return {
         "success": True,
         "source": source_label,
@@ -495,7 +521,9 @@ def sync_employees_data(conn, records, source_label="API", prune_ineligible=None
         "skipped_ineligible": skipped_ineligible,
         "new_inserted": inserted,
         "updated": updated,
-        "removed_ineligible": removed
+        "removed_ineligible": removed,
+        "non_default_depts": non_default_depts,
+        "sample_dept": sample_dept
     }
 
 def fetch_json_from_api(api_url, auth_header=None, custom_headers=None, timeout=None, fallback_file=None, label="TIEI API"):
@@ -648,11 +676,26 @@ def start_background_sync_scheduler(get_db_fn, extra_sync_fns=None):
 
 _SYNC_TRIGGER_LOCK = threading.Lock()
 _LAST_DEBOUNCED_SYNC_AT = 0.0
+_STARTUP_EMP_SYNC_EVENT = threading.Event()
+_STARTUP_EMP_SYNC_EVENT.set()
+
+
+def mark_startup_sync_pending():
+    _STARTUP_EMP_SYNC_EVENT.clear()
+
+
+def mark_startup_sync_done():
+    global _LAST_DEBOUNCED_SYNC_AT
+    _LAST_DEBOUNCED_SYNC_AT = time.time()
+    _STARTUP_EMP_SYNC_EVENT.set()
 
 
 def trigger_debounced_emp_sync(get_db_fn, cooldown_seconds=60):
-    """Triggers a non-blocking background employee API sync if cooldown has elapsed."""
+    """Waits briefly if startup sync is in flight, or triggers a background employee API sync if cooldown elapsed."""
     global _LAST_DEBOUNCED_SYNC_AT
+    if not _STARTUP_EMP_SYNC_EVENT.is_set():
+        _STARTUP_EMP_SYNC_EVENT.wait(timeout=8)
+        return False
     if not getattr(config, 'TIEI_EMP_API_URL', '').strip():
         return False
 

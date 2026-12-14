@@ -593,7 +593,10 @@ def get_plant_map_zone_drilldown(zone_id):
 
         include = False
         tps_cat = None
-        if category_filter == 'basic' and is_b:
+        if category_filter == 'roster':
+            include = True
+            tps_cat = 'TPS Advance' if e.get('hierarchy_role') in TPS_ADVANCE_ROLES else 'TPS Basics'
+        elif category_filter == 'basic' and is_b:
             include = True
             tps_cat = 'TPS Basics'
         elif category_filter == 'advance' and is_a:
@@ -605,6 +608,7 @@ def get_plant_map_zone_drilldown(zone_id):
 
         if include:
             cinfo = cert_by_emp.get(e['id'], {})
+            default_status = 'Certified' if (is_b or is_a) else ('In Training' if (e.get('training_status') or 0) >= 1 else 'Pending')
             certified_associates.append({
                 "id": e['id'],
                 "emp_no": e['emp_no'],
@@ -614,7 +618,7 @@ def get_plant_map_zone_drilldown(zone_id):
                 "working_area": wa,
                 "boss_name": e.get('boss_name') or '-',
                 "tps_category": tps_cat,
-                "cert_no": cinfo.get('cert_no') or f"TIEI/TPS/{e['emp_no']}",
+                "cert_no": cinfo.get('cert_no') or (f"TIEI/TPS/{e['emp_no']}" if (is_b or is_a) else default_status),
                 "issue_date": cinfo.get('issue_date') or '-',
                 "batch_code": cinfo.get('batch_code') or '-'
             })

@@ -1013,6 +1013,7 @@
                   <button onclick="switchDrilldownCategory('all')" id="drill-cat-all" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#14243A] text-white transition">All Certified</button>
                   <button onclick="switchDrilldownCategory('basic')" id="drill-cat-basic" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-emerald-300 text-emerald-700 hover:bg-emerald-50 transition">TPS Basics</button>
                   <button onclick="switchDrilldownCategory('advance')" id="drill-cat-advance" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-orange-300 text-[#C2410C] hover:bg-orange-50 transition">TPS Advance</button>
+                  <button onclick="switchDrilldownCategory('roster')" id="drill-cat-roster" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-[#006BB6]/40 text-[#006BB6] hover:bg-[#EBF3FB] transition">All Associates</button>
                   <button onclick="closeMapDrilldown()" class="ml-1 w-7 h-7 rounded-lg bg-white border border-[#E2E8F0] text-[#64748B] hover:text-[#14243A] flex items-center justify-center">
                     <i class="fa-solid fa-xmark"></i>
                   </button>
@@ -2619,8 +2620,8 @@
           graphsContainer.classList.toggle('hidden', !statsData.can_view_graphs);
           graphsContainer.style.display = statsData.can_view_graphs ? 'block' : 'none';
           if (statsData.can_view_graphs) {
-            renderActiveTabCharts();
-            renderTpsDeptTables();
+            try { renderActiveTabCharts(); } catch (err) { console.error('Charts render note:', err); }
+            try { renderTpsDeptTables(); } catch (err) { console.error('Dept tables note:', err); }
             renderPlantLayoutMap();
             renderSubordinateFilterButtons();
           }
@@ -2804,7 +2805,7 @@
 
     function createOrUpdateDonut(canvasId, certified, pending, pct, accentColor) {
       const ctx = document.getElementById(canvasId);
-      if (!ctx) return;
+      if (!ctx || typeof Chart === 'undefined') return;
       if (chartInstances[canvasId]) chartInstances[canvasId].destroy();
 
       const hasData = (certified + pending) > 0;
@@ -2837,7 +2838,7 @@
 
     function createOrUpdateDeptBar(canvasId, deptRows, certColor) {
       const ctx = document.getElementById(canvasId);
-      if (!ctx) return;
+      if (!ctx || typeof Chart === 'undefined') return;
       if (chartInstances[canvasId]) chartInstances[canvasId].destroy();
 
       const labels = deptRows.map(d => d.key);
@@ -2871,7 +2872,7 @@
 
     function createOrUpdateMonthlyColumn(canvasId, monthlyObj, barColor) {
       const ctx = document.getElementById(canvasId);
-      if (!ctx) return;
+      if (!ctx || typeof Chart === 'undefined') return;
       if (chartInstances[canvasId]) chartInstances[canvasId].destroy();
 
       const labels = (monthlyObj && monthlyObj.months) || ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -3079,7 +3080,9 @@
 
     async function openMapZoneDrilldown(zoneId, category) {
       currentDrillZoneId = zoneId;
-      currentDrillCategory = category || 'all';
+      const zoneInfo = (statsData?.plant_map_stats || []).find(z => z.zone_id === zoneId);
+      const hasCerts = zoneInfo ? ((zoneInfo.basic_certified || 0) + (zoneInfo.advance_certified || 0) > 0) : true;
+      currentDrillCategory = (category && category !== 'all') ? category : (hasCerts ? 'all' : 'roster');
       currentDrillAreaFilter = 'ALL';
       const panel = document.getElementById('plant-map-drilldown-panel');
       if (panel) { panel.classList.remove('hidden'); panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
@@ -3101,17 +3104,19 @@
       if (!currentDrillZoneId) return;
       const sup = currentUser ? currentUser.emp_no : 'TPS001';
 
-      ['all', 'basic', 'advance'].forEach(cat => {
+      ['all', 'basic', 'advance', 'roster'].forEach(cat => {
         const btn = document.getElementById(`drill-cat-${cat}`);
         if (!btn) return;
         btn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition ';
         if (cat === currentDrillCategory) {
           if (cat === 'basic') btn.className += 'bg-[#10B981] text-white';
           else if (cat === 'advance') btn.className += 'bg-[#F58220] text-white';
+          else if (cat === 'roster') btn.className += 'bg-[#006BB6] text-white';
           else btn.className += 'bg-[#14243A] text-white';
         } else {
           if (cat === 'basic') btn.className += 'bg-white border border-emerald-300 text-emerald-700';
           else if (cat === 'advance') btn.className += 'bg-white border border-orange-300 text-[#C2410C]';
+          else if (cat === 'roster') btn.className += 'bg-white border border-[#006BB6]/40 text-[#006BB6]';
           else btn.className += 'bg-white border border-[#CBD5E1] text-[#14243A]';
         }
       });
