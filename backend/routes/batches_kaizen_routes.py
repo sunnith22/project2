@@ -61,6 +61,17 @@ def _sync_batch_counts(cursor, batch_id, batch_code):
     return cnt
 
 
+def _batch_filter_clause(cursor, identifier, prefix=''):
+    """Builds a PostgreSQL-safe WHERE clause matching either integer batch_id or string batch_code."""
+    s = str(identifier or '').strip()
+    if s.isdigit():
+        return f"({prefix}batch_id = ? OR {prefix}batch_code = ?)", [int(s), s]
+    batch = _get_batch_row(cursor, s)
+    if batch:
+        return f"({prefix}batch_id = ? OR {prefix}batch_code = ?)", [batch['id'], batch['batch_code']]
+    return f"UPPER({prefix}batch_code) = ?", [s.upper()]
+
+
 @batches_kaizen_bp.route('/api/komarigoto', methods=['GET', 'POST'])
 def add_komarigoto():
     if request.method == 'GET':
@@ -563,8 +574,11 @@ def manage_batch_members(batch_identifier):
         return jsonify({"success": True, "added_count": added, "enrolled_count": total_now})
 
     # GET members of batch
-    b_id = batch['id'] if batch else batch_identifier
-    b_code = batch['batch_code'] if batch else str(batch_identifier)
+    if not batch:
+        conn.close()
+        return jsonify([])
+    b_id = batch['id']
+    b_code = batch['batch_code']
 
     rows = cursor.execute('''
         SELECT e.id, e.emp_no, e.name, e.designation, e.working_area, e.hierarchy_role,
@@ -1087,6 +1101,7 @@ def get_proposals_kaizen_analytics():
 @batches_kaizen_bp.route('/api/attendance', methods=['GET', 'POST'])
 def manage_attendance():
     conn = get_db()
+    ensure_app_schema(conn)
     cursor = conn.cursor()
 
     if request.method == 'POST':
@@ -1136,10 +1151,11 @@ def manage_attendance():
                 ''', (status, remarks, marked_by_name, now_iso, att_id))
                 updated_ids.append(att_id)
             elif batch_id and emp_id and session_date:
-                existing = cursor.execute('''
+                b_where, b_params = _batch_filter_clause(cursor, batch_id)
+                existing = cursor.execute(f'''
                     SELECT id FROM training_attendance
-                    WHERE (batch_id = ? OR batch_code = ?) AND emp_id = ? AND session_date = ?
-                ''', (batch_id, str(batch_id), emp_id, session_date)).fetchone()
+                    WHERE {b_where} AND emp_id = ? AND session_date = ?
+                ''', b_params + [emp_id, session_date]).fetchone()
                 if existing:
                     ex_id = existing['id'] if isinstance(existing, dict) else existing[0]
                     cursor.execute('''
@@ -1150,12 +1166,12 @@ def manage_attendance():
                     updated_ids.append(ex_id)
                 else:
                     emp = cursor.execute('SELECT emp_no, name, working_area FROM employees WHERE id = ?', (emp_id,)).fetchone()
-                    batch = cursor.execute('SELECT id, batch_code FROM training_batches WHERE id = ? OR batch_code = ?', (batch_id, str(batch_id))).fetchone()
+                    batch = _get_batch_row(cursor, batch_id)
                     e_no = (emp['emp_no'] if isinstance(emp, dict) else emp[0]) if emp else ''
                     e_name = (emp['name'] if isinstance(emp, dict) else emp[1]) if emp else ''
                     e_dept = (emp['working_area'] if isinstance(emp, dict) else emp[2]) if emp else 'GD'
-                    b_id = (batch['id'] if isinstance(batch, dict) else batch[0]) if batch else batch_id
-                    b_code = (batch['batch_code'] if isinstance(batch, dict) else batch[1]) if batch else str(batch_id)
+                    b_id = batch['id'] if batch else (int(batch_id) if str(batch_id).isdigit() else None)
+                    b_code = batch['batch_code'] if batch else str(batch_id)
                     cursor.execute('''
                         INSERT INTO training_attendance (
                             batch_id, batch_code, emp_id, emp_no, emp_name, department,
@@ -1180,8 +1196,9 @@ def manage_attendance():
     params = []
 
     if batch_id and batch_id != 'ALL':
-        query += ' AND (batch_id = ? OR batch_code = ?)'
-        params.extend([batch_id, str(batch_id)])
+        b_where, b_params = _batch_filter_clause(cursor, batch_id)
+        query += f' AND {b_where}'
+        params.extend(b_params)
     if session_date:
         query += ' AND session_date = ?'
         params.append(session_date)
@@ -1207,22 +1224,25 @@ def manage_attendance():
 @batches_kaizen_bp.route('/api/attendance/summary')
 def get_attendance_summary():
     conn = get_db()
+    ensure_app_schema(conn)
     cursor = conn.cursor()
     batch_param = request.args.get('batch_id', '')
     viewer_emp_no = request.args.get('viewer_emp_no')
     viewer_role = request.args.get('viewer_role')
 
+    b_where, b_params = _batch_filter_clause(cursor, batch_param)
+
     # Candidate-wise summary for batch
-    rows = cursor.execute('''
+    rows = cursor.execute(f'''
         SELECT emp_id, emp_no, emp_name, department,
                COUNT(*) as total_sessions,
                SUM(CASE WHEN status = 'Present' THEN 1 ELSE 0 END) as attended_sessions,
                SUM(CASE WHEN status = 'Absent' THEN 1 ELSE 0 END) as absent_sessions
         FROM training_attendance
-        WHERE batch_id = ? OR batch_code = ?
+        WHERE {b_where}
         GROUP BY emp_id, emp_no, emp_name, department
         ORDER BY emp_name ASC
-    ''', (batch_param, str(batch_param))).fetchall()
+    ''', b_params).fetchall()
 
     candidates = []
     for r in rows:
@@ -1245,12 +1265,12 @@ def get_attendance_summary():
     overall_pct = round((filtered_present / filtered_records * 100), 1) if filtered_records > 0 else 0.0
 
     # List of unique session dates for batch
-    session_rows = cursor.execute('''
+    session_rows = cursor.execute(f'''
         SELECT DISTINCT session_date, session_topic 
         FROM training_attendance 
-        WHERE batch_id = ? OR batch_code = ?
+        WHERE {b_where}
         ORDER BY session_date ASC
-    ''', (batch_param, str(batch_param))).fetchall()
+    ''', b_params).fetchall()
     sessions = [dict(s) for s in session_rows]
 
     conn.close()

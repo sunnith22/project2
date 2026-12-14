@@ -4143,13 +4143,13 @@
       }
 
       const viewerParam = currentUser ? `&viewer_emp_no=${currentUser.emp_no}&viewer_role=${currentUser.hierarchy_role}` : '';
-      const sumRes = await fetch(`/api/attendance/summary?batch_id=${bCode}${viewerParam}`);
-      attendanceSummaryData = await sumRes.json();
+      const sumRes = await fetch(`/api/attendance/summary?batch_id=${encodeURIComponent(bCode)}${viewerParam}`);
+      attendanceSummaryData = sumRes.ok ? await sumRes.json() : { overall_attendance_pct: 0, total_enrolled: 0, eligible_count: 0, sessions: [], candidates: [] };
 
-      document.getElementById('att-stat-pct').innerText = `${attendanceSummaryData.overall_attendance_pct}%`;
-      document.getElementById('att-stat-enrolled').innerText = attendanceSummaryData.total_enrolled;
-      document.getElementById('att-stat-eligible').innerText = `${attendanceSummaryData.eligible_count} / ${attendanceSummaryData.total_enrolled}`;
-      document.getElementById('att-stat-atrisk').innerText = Math.max(0, attendanceSummaryData.total_enrolled - attendanceSummaryData.eligible_count);
+      document.getElementById('att-stat-pct').innerText = `${attendanceSummaryData.overall_attendance_pct ?? 0}%`;
+      document.getElementById('att-stat-enrolled').innerText = attendanceSummaryData.total_enrolled ?? 0;
+      document.getElementById('att-stat-eligible').innerText = `${attendanceSummaryData.eligible_count ?? 0} / ${attendanceSummaryData.total_enrolled ?? 0}`;
+      document.getElementById('att-stat-atrisk').innerText = Math.max(0, (attendanceSummaryData.total_enrolled ?? 0) - (attendanceSummaryData.eligible_count ?? 0));
 
       const dateSel = document.getElementById('att-session-date-select');
       if (dateSel) {
@@ -4160,8 +4160,8 @@
 
       const selectedDate = sessionDate || (dateSel ? dateSel.value : '');
       currentSessionDate = selectedDate;
-      const attRes = await fetch(`/api/attendance?batch_id=${bCode}${selectedDate ? '&session_date=' + selectedDate : ''}${viewerParam}`);
-      attendanceSessionsData = await attRes.json();
+      const attRes = await fetch(`/api/attendance?batch_id=${encodeURIComponent(bCode)}${selectedDate ? '&session_date=' + encodeURIComponent(selectedDate) : ''}${viewerParam}`);
+      attendanceSessionsData = attRes.ok ? await attRes.json() : [];
       renderAttendanceSessionTable(attendanceSessionsData, isTpsAdmin);
       renderAttendanceSummaryTable(attendanceSummaryData.candidates);
     }
