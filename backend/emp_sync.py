@@ -307,27 +307,29 @@ def _extract_emp_list(records):
         return records
     if isinstance(records, dict):
         lower_keys = {str(k).strip().lower(): v for k, v in records.items()}
-        for key in ('data', 'records', 'employees', 'items'):
+        for key in ('data', 'records', 'employees', 'items', 'rows', 'results'):
             if isinstance(lower_keys.get(key), list):
                 return lower_keys[key]
-        if 'emp_no' in lower_keys:
+        if 'emp_no' in lower_keys or 'emp_code' in lower_keys:
             return [records]
     raise ValueError("Employee API response must be a JSON array or have a 'data' array")
 
 
 def build_emp_dept_map(records):
     """Extracts ONLY (EMP_NO -> DEP_DEPTNAME) from a secondary employee API payload."""
+    raw_list = _extract_emp_list(records)
     dept_map = {}
-    for item in _extract_emp_list(records):
+    for item in raw_list:
         if not isinstance(item, dict):
             continue
-        eno = _normalize_emp_no(_pick_field(item, 'EMP_NO', 'emp_no')).upper()
+        eno = _normalize_emp_no(_pick_field(item, 'EMP_NO', 'EMP_CODE', 'EMPID', 'EMPLOYEE_NO', 'emp_no', 'emp_id')).upper()
         if not eno:
             continue
         dept_name = _pick_field(
             item,
             'DEP_DEPTNAME', 'DEP_DEPT_NAME', 'DEPT_NAME', 'DEPARTMENT_NAME',
-            'DEPARTMENT', 'DEP_NAME', 'dept_name', 'working_area'
+            'DEPARTMENT', 'DEP_NAME', 'DEPT_DESC', 'DEPARTMENT_DESC',
+            'dept_name', 'working_area'
         )
         if not dept_name:
             continue
@@ -335,6 +337,8 @@ def build_emp_dept_map(records):
         if eno.isdigit():
             dept_map.setdefault(eno.lstrip('0') or '0', dept_name)
             dept_map.setdefault(eno.zfill(5), dept_name)
+    if not dept_map and raw_list and isinstance(raw_list[0], dict):
+        print(f"[TIEI EMP DEPT API NOTICE] 0 departments extracted from {len(raw_list)} records. Sample keys: {list(raw_list[0].keys())}")
     return dept_map
 
 
@@ -664,9 +668,11 @@ def fetch_and_sync_from_api(
                 label="TIEI EMP DEPT API"
             )
             dept_by_emp_map = build_emp_dept_map(dept_records)
-            print(f"[TIEI EMP DEPT API] Merged {len(dept_by_emp_map)} EMP_NO -> DEP_DEPTNAME entries from {dept_source}")
+            print(f"[TIEI EMP DEPT API] Merged {len(dept_by_emp_map)} EMP_NO -> DEP_DEPTNAME keys from {dept_source}")
         except Exception as dept_err:
             print(f"[TIEI EMP DEPT API WARNING] Department API fetch skipped: {dept_err}")
+    else:
+        print("[TIEI EMP DEPT API] Skipped: TIEI_EMP_DEPT_API_URL is not set in backend/.env")
 
     return sync_employees_data(conn, records, source_label=source_label, dept_by_emp_map=dept_by_emp_map)
 
