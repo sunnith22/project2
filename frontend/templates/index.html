@@ -396,14 +396,14 @@
 
       <!-- COMPACT TOP HEADER (#123D65) -->
       <header class="bg-[#123D65] text-white sticky top-0 z-30 border-b border-white/10 shadow-xs">
-        <div class="px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+        <div class="px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           
           <!-- Title & Division Pill -->
           <div class="flex items-center space-x-3 min-w-0">
             <button type="button" onclick="openMobileSidebar()" class="lg:hidden w-8 h-8 rounded-lg flex items-center justify-center bg-white/10 hover:bg-white/20 text-white shrink-0">
               <i class="fa-solid fa-bars"></i>
             </button>
-            <h1 class="text-lg sm:text-2xl font-bold tracking-wider uppercase truncate">TPS COMPETENCY PORTAL</h1>
+            <h1 class="text-xl sm:text-3xl font-extrabold tracking-wide uppercase truncate leading-tight">TPS COMPETENCY PORTAL</h1>
           </div>
 
           <!-- User Profile & Sign Out -->
@@ -440,10 +440,21 @@
       <!-- ========================================== -->
       <div id="tab-content-dashboard" class="tab-content space-y-4">
 
-        <!-- Page Heading -->
-        <div class="flex items-center space-x-2.5">
-          <span class="w-1 h-6 rounded-full bg-[#DC2626] inline-block"></span>
-          <h2 class="ent-page-title">Competency Overview</h2>
+        <!-- Page Heading & Department Filter -->
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center space-x-2.5">
+            <span class="w-1 h-6 rounded-full bg-[#DC2626] inline-block"></span>
+            <h2 class="ent-page-title">Competency Overview</h2>
+          </div>
+          <div id="dashboard-dept-filter-wrap" class="flex items-center gap-2">
+            <label for="dashboard-dept-filter" class="text-xs font-semibold text-[#64748B] whitespace-nowrap">
+              <i class="fa-solid fa-building mr-1 text-[#006BB6]"></i>Department:
+            </label>
+            <select id="dashboard-dept-filter" onchange="onDashboardDeptFilterChange()"
+              class="px-3 py-1.5 bg-white border border-[#CBD5E1] rounded-lg text-xs font-semibold text-[#14243A] focus:outline-none focus:ring-2 focus:ring-[#006BB6] min-w-[200px] max-w-[280px]">
+              <option value="ALL">All Departments</option>
+            </select>
+          </div>
         </div>
 
         <!-- 4 EQUAL HORIZONTAL KPI CARDS -->
@@ -531,22 +542,22 @@
               <!-- ======================================= -->
               <div id="tps-panel-basics" class="space-y-4">
                 
-                <!-- 4 Chart Cards Row (AE Donut, TL Donut, Dept Bar, Month Column) -->
-                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-                  
+                <!-- Row 1: 2 Certification Donut Charts (AE & TL) -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+
                   <!-- Card 1: AE Certification Donut -->
                   <div class="ent-card p-4 sm:p-5 flex flex-col justify-between">
                     <div class="flex items-center space-x-2 mb-3">
                       <span class="w-1 h-4 rounded-full bg-[#006BB6]"></span>
                       <h3 class="ent-card-title">AE Certification</h3>
                     </div>
-                    <div class="flex items-center gap-3 my-auto">
-                      <div class="w-28 h-28 relative shrink-0">
+                    <div class="flex items-center gap-4 my-auto">
+                      <div class="w-32 h-32 relative shrink-0">
                         <canvas id="chart-basic-ae"></canvas>
                       </div>
-                      <div class="text-xs space-y-2 min-w-0">
+                      <div class="text-xs space-y-2 min-w-0 flex-1">
                         <div>
-                          <div id="lbl-basic-ae-ratio" class="font-bold text-[#14243A] text-[13px]">0 of 0</div>
+                          <div id="lbl-basic-ae-ratio" class="font-bold text-[#14243A] text-sm">0 of 0</div>
                           <div class="text-[#64748B]">Certified</div>
                         </div>
                         <div class="space-y-1">
@@ -569,13 +580,13 @@
                       <span class="w-1 h-4 rounded-full bg-[#009D91]"></span>
                       <h3 class="ent-card-title">TL Certification</h3>
                     </div>
-                    <div class="flex items-center gap-3 my-auto">
-                      <div class="w-28 h-28 relative shrink-0">
+                    <div class="flex items-center gap-4 my-auto">
+                      <div class="w-32 h-32 relative shrink-0">
                         <canvas id="chart-basic-tl"></canvas>
                       </div>
-                      <div class="text-xs space-y-2 min-w-0">
+                      <div class="text-xs space-y-2 min-w-0 flex-1">
                         <div>
-                          <div id="lbl-basic-tl-ratio" class="font-bold text-[#14243A] text-[13px]">0 of 0</div>
+                          <div id="lbl-basic-tl-ratio" class="font-bold text-[#14243A] text-sm">0 of 0</div>
                           <div class="text-[#64748B]">Certified</div>
                         </div>
                         <div class="space-y-1">
@@ -592,13 +603,18 @@
                     </div>
                   </div>
 
+                </div>
+
+                <!-- Row 2: 2 Bar Charts (Competency by Department & Certified Associates by Month) -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+
                   <!-- Card 3: Competency by Department (TPS Basics) -->
                   <div class="ent-card p-4 sm:p-5 flex flex-col">
                     <div class="flex items-center space-x-2 mb-2">
                       <span class="w-1 h-4 rounded-full bg-[#006BB6]"></span>
                       <h3 class="ent-card-title">Competency by Department</h3>
                     </div>
-                    <div class="h-44 relative flex-1">
+                    <div class="h-52 relative flex-1">
                       <canvas id="chart-basic-dept"></canvas>
                     </div>
                   </div>
@@ -609,10 +625,11 @@
                       <span class="w-1 h-4 rounded-full bg-[#006BB6]"></span>
                       <h3 class="ent-card-title">Certified Associates by Month</h3>
                     </div>
-                    <div class="h-44 relative flex-1">
+                    <div class="h-52 relative flex-1">
                       <canvas id="chart-basic-month"></canvas>
                     </div>
                   </div>
+
                 </div>
 
                 <!-- TPS Basics Department Breakdown Summary Table -->
@@ -877,22 +894,9 @@
                   </g>
                 </g>
 
-                <!-- ZONE 1B: OTHERS -->
-                <g id="map-zone-OTHERS" class="map-zone-group" onclick="openMapZoneDrilldown('OTHERS', 'all')">
-                  <rect id="map-zone-rect-OTHERS" x="515" y="34" width="120" height="110" fill="#FFFFFF" stroke="#334155" stroke-width="1.8" rx="4"/>
-                  <text x="575" y="59" text-anchor="middle" font-size="12.5" font-weight="700" fill="#14243A">OTHERS</text>
-                  <text x="575" y="73" text-anchor="middle" font-size="9" fill="#64748B">QA, Maint, HR &amp; Engg</text>
-                  <g class="map-pill-btn" onclick="event.stopPropagation(); openMapZoneDrilldown('OTHERS', 'basic')">
-                    <rect id="map-pill-bg-OTHERS-basic" x="530" y="83" width="90" height="23" rx="11.5" fill="#ECFDF5" stroke="#10B981" stroke-width="1.5"/>
-                    <circle cx="543" cy="94.5" r="3.6" fill="#10B981"/>
-                    <text id="map-count-OTHERS-basic" x="580" y="98.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#065F46">0 Basic</text>
-                  </g>
-                  <g class="map-pill-btn" onclick="event.stopPropagation(); openMapZoneDrilldown('OTHERS', 'advance')">
-                    <rect id="map-pill-bg-OTHERS-advance" x="530" y="111" width="90" height="23" rx="11.5" fill="#FFF7ED" stroke="#F58220" stroke-width="1.5"/>
-                    <circle cx="543" cy="122.5" r="3.6" fill="#F58220"/>
-                    <text id="map-count-OTHERS-advance" x="580" y="126.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#9A3412">0 Adv</text>
-                  </g>
-                </g>
+                <!-- EMPTY SPACE (Same as Old) -->
+                <rect x="515" y="34" width="120" height="110" fill="#FFFFFF" stroke="#64748B" stroke-width="1.4" rx="2"/>
+                <text x="575" y="93" text-anchor="middle" font-size="11" font-weight="600" fill="#64748B">EMPTY SPACE</text>
 
                 <!-- ZONE 2: DOJO -->
                 <g id="map-zone-DOJO" class="map-zone-group" onclick="openMapZoneDrilldown('DOJO', 'all')">
@@ -928,22 +932,77 @@
                   </g>
                 </g>
 
-                <!-- ZONE 4: GD MAIN PLANT -->
-                <g id="map-zone-GD" class="map-zone-group" onclick="openMapZoneDrilldown('GD', 'all')">
-                  <rect id="map-zone-rect-GD" x="261" y="262" width="384" height="191" fill="#FFFFFF" stroke="#334155" stroke-width="1.8" rx="4"/>
-                  <text x="453" y="310" text-anchor="middle" font-size="24" font-weight="800" fill="#14243A">GD</text>
-                  <text x="453" y="330" text-anchor="middle" font-size="10" font-weight="500" fill="#64748B">Mfg Excellence &bull; Production DC &bull; GD Assy (1–3)</text>
-                  <text x="453" y="344" text-anchor="middle" font-size="10" font-weight="500" fill="#64748B">GD Machining (Block/Crank/Head) &bull; Prod Supp Auto &bull; Tool Mgmt</text>
+                <!-- ZONE 4: GD MAIN PLANT (ASSY, M/C, TOOL MGMNT & OTHERS) -->
+                <g id="map-zone-GD-container">
+                  <rect x="261" y="262" width="384" height="191" fill="#FFFFFF" stroke="#1E3A8A" stroke-width="2" rx="4"/>
+                  <text x="358" y="286" text-anchor="middle" font-size="18" font-weight="800" fill="#14243A">GD</text>
+                  <line x1="261" y1="294" x2="453" y2="294" stroke="#94A3B8" stroke-width="1.2"/>
 
-                  <g class="map-pill-btn" onclick="event.stopPropagation(); openMapZoneDrilldown('GD', 'basic')">
-                    <rect id="map-pill-bg-GD-basic" x="348" y="368" width="98" height="32" rx="16" fill="#ECFDF5" stroke="#10B981" stroke-width="1.8"/>
-                    <circle cx="366" cy="384" r="4.5" fill="#10B981"/>
-                    <text id="map-count-GD-basic" x="405" y="388.5" text-anchor="middle" font-size="12" font-weight="700" fill="#065F46">0 Basic</text>
+                  <!-- GD SUB-ZONE A: ASSY (ENG ASSY 1, 2, 3) -->
+                  <g id="map-zone-GD_ASSY" class="map-zone-group" onclick="openMapZoneDrilldown('GD_ASSY', 'all')">
+                    <rect id="map-zone-rect-GD_ASSY" x="266" y="299" width="90" height="148" fill="#FFFFFF" stroke="#334155" stroke-width="1.6" rx="3"/>
+                    <text x="311" y="321" text-anchor="middle" font-size="12" font-weight="700" fill="#14243A">ASSY</text>
+                    <text x="311" y="335" text-anchor="middle" font-size="8.5" fill="#64748B">ENG Assy 1–3</text>
+                    <g class="map-pill-btn" onclick="event.stopPropagation(); openMapZoneDrilldown('GD_ASSY', 'basic')">
+                      <rect id="map-pill-bg-GD_ASSY-basic" x="273" y="352" width="76" height="25" rx="12.5" fill="#ECFDF5" stroke="#10B981" stroke-width="1.5"/>
+                      <circle cx="285" cy="364.5" r="3.5" fill="#10B981"/>
+                      <text id="map-count-GD_ASSY-basic" x="316" y="368.5" text-anchor="middle" font-size="10" font-weight="700" fill="#065F46">0 Basic</text>
+                    </g>
+                    <g class="map-pill-btn" onclick="event.stopPropagation(); openMapZoneDrilldown('GD_ASSY', 'advance')">
+                      <rect id="map-pill-bg-GD_ASSY-advance" x="273" y="385" width="76" height="25" rx="12.5" fill="#FFF7ED" stroke="#F58220" stroke-width="1.5"/>
+                      <circle cx="285" cy="397.5" r="3.5" fill="#F58220"/>
+                      <text id="map-count-GD_ASSY-advance" x="316" y="401.5" text-anchor="middle" font-size="10" font-weight="700" fill="#9A3412">0 Adv</text>
+                    </g>
                   </g>
-                  <g class="map-pill-btn" onclick="event.stopPropagation(); openMapZoneDrilldown('GD', 'advance')">
-                    <rect id="map-pill-bg-GD-advance" x="460" y="368" width="98" height="32" rx="16" fill="#FFF7ED" stroke="#F58220" stroke-width="1.8"/>
-                    <circle cx="478" cy="384" r="4.5" fill="#F58220"/>
-                    <text id="map-count-GD-advance" x="517" y="388.5" text-anchor="middle" font-size="12" font-weight="700" fill="#9A3412">0 Adv</text>
+
+                  <!-- GD SUB-ZONE B: M/C (ENG PRODUCTION - BLOCK, CRANK, HEAD) -->
+                  <g id="map-zone-GD_MC" class="map-zone-group" onclick="openMapZoneDrilldown('GD_MC', 'all')">
+                    <rect id="map-zone-rect-GD_MC" x="360" y="299" width="90" height="148" fill="#FFFFFF" stroke="#334155" stroke-width="1.6" rx="3"/>
+                    <text x="405" y="321" text-anchor="middle" font-size="12" font-weight="700" fill="#14243A">M/C</text>
+                    <text x="405" y="335" text-anchor="middle" font-size="8" fill="#64748B">Block / Crank / Head</text>
+                    <g class="map-pill-btn" onclick="event.stopPropagation(); openMapZoneDrilldown('GD_MC', 'basic')">
+                      <rect id="map-pill-bg-GD_MC-basic" x="367" y="352" width="76" height="25" rx="12.5" fill="#ECFDF5" stroke="#10B981" stroke-width="1.5"/>
+                      <circle cx="379" cy="364.5" r="3.5" fill="#10B981"/>
+                      <text id="map-count-GD_MC-basic" x="410" y="368.5" text-anchor="middle" font-size="10" font-weight="700" fill="#065F46">0 Basic</text>
+                    </g>
+                    <g class="map-pill-btn" onclick="event.stopPropagation(); openMapZoneDrilldown('GD_MC', 'advance')">
+                      <rect id="map-pill-bg-GD_MC-advance" x="367" y="385" width="76" height="25" rx="12.5" fill="#FFF7ED" stroke="#F58220" stroke-width="1.5"/>
+                      <circle cx="379" cy="397.5" r="3.5" fill="#F58220"/>
+                      <text id="map-count-GD_MC-advance" x="410" y="401.5" text-anchor="middle" font-size="10" font-weight="700" fill="#9A3412">0 Adv</text>
+                    </g>
+                  </g>
+
+                  <!-- GD SUB-ZONE C: TOOL MGMNT -->
+                  <g id="map-zone-TOOL_MGMT" class="map-zone-group" onclick="openMapZoneDrilldown('TOOL_MGMT', 'all')">
+                    <rect id="map-zone-rect-TOOL_MGMT" x="456" y="268" width="183" height="82" fill="#FFFFFF" stroke="#334155" stroke-width="1.6" rx="3"/>
+                    <text x="547" y="289" text-anchor="middle" font-size="11.5" font-weight="700" fill="#14243A">TOOL MGMNT</text>
+                    <g class="map-pill-btn" onclick="event.stopPropagation(); openMapZoneDrilldown('TOOL_MGMT', 'basic')">
+                      <rect id="map-pill-bg-TOOL_MGMT-basic" x="467" y="304" width="77" height="25" rx="12.5" fill="#ECFDF5" stroke="#10B981" stroke-width="1.5"/>
+                      <circle cx="479" cy="316.5" r="3.5" fill="#10B981"/>
+                      <text id="map-count-TOOL_MGMT-basic" x="510" y="320.5" text-anchor="middle" font-size="10" font-weight="700" fill="#065F46">0 Basic</text>
+                    </g>
+                    <g class="map-pill-btn" onclick="event.stopPropagation(); openMapZoneDrilldown('TOOL_MGMT', 'advance')">
+                      <rect id="map-pill-bg-TOOL_MGMT-advance" x="551" y="304" width="77" height="25" rx="12.5" fill="#FFF7ED" stroke="#F58220" stroke-width="1.5"/>
+                      <circle cx="563" cy="316.5" r="3.5" fill="#F58220"/>
+                      <text id="map-count-TOOL_MGMT-advance" x="594" y="320.5" text-anchor="middle" font-size="10" font-weight="700" fill="#9A3412">0 Adv</text>
+                    </g>
+                  </g>
+
+                  <!-- GD SUB-ZONE D: OTHERS -->
+                  <g id="map-zone-OTHERS" class="map-zone-group" onclick="openMapZoneDrilldown('OTHERS', 'all')">
+                    <rect id="map-zone-rect-OTHERS" x="456" y="354" width="183" height="93" fill="#FFFFFF" stroke="#334155" stroke-width="1.6" rx="3"/>
+                    <text x="547" y="376" text-anchor="middle" font-size="12" font-weight="700" fill="#14243A">OTHERS</text>
+                    <text x="547" y="390" text-anchor="middle" font-size="8.5" fill="#64748B">All Other Departments</text>
+                    <g class="map-pill-btn" onclick="event.stopPropagation(); openMapZoneDrilldown('OTHERS', 'basic')">
+                      <rect id="map-pill-bg-OTHERS-basic" x="467" y="402" width="77" height="25" rx="12.5" fill="#ECFDF5" stroke="#10B981" stroke-width="1.5"/>
+                      <circle cx="479" cy="414.5" r="3.5" fill="#10B981"/>
+                      <text id="map-count-OTHERS-basic" x="510" y="418.5" text-anchor="middle" font-size="10" font-weight="700" fill="#065F46">0 Basic</text>
+                    </g>
+                    <g class="map-pill-btn" onclick="event.stopPropagation(); openMapZoneDrilldown('OTHERS', 'advance')">
+                      <rect id="map-pill-bg-OTHERS-advance" x="551" y="402" width="77" height="25" rx="12.5" fill="#FFF7ED" stroke="#F58220" stroke-width="1.5"/>
+                      <circle cx="563" cy="414.5" r="3.5" fill="#F58220"/>
+                      <text id="map-count-OTHERS-advance" x="594" y="418.5" text-anchor="middle" font-size="10" font-weight="700" fill="#9A3412">0 Adv</text>
+                    </g>
                   </g>
                 </g>
 
@@ -2156,23 +2215,29 @@
         }
       };
 
-      // Clean Value Label Plugin for Bar / Column Charts
+      // Clean Value Label Plugin for Bar / Column Charts (vertical & horizontal)
       const barTopLabelsPlugin = {
         id: 'barTopLabels',
         afterDatasetsDraw(chart) {
           if (!chart.config.options.plugins?.barTopLabels?.enabled) return;
           const { ctx } = chart;
+          const isHorizontal = chart.config.options?.indexAxis === 'y';
+          const multiSeries = (chart.data?.datasets?.length || 0) > 3;
           ctx.save();
-          ctx.font = '600 10.5px "Inter", "Segoe UI", sans-serif';
+          ctx.font = '600 10px "Inter", "Segoe UI", sans-serif';
           ctx.fillStyle = '#14243A';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'bottom';
+          ctx.textAlign = isHorizontal ? 'left' : 'center';
+          ctx.textBaseline = isHorizontal ? 'middle' : 'bottom';
           chart.data.datasets.forEach((dataset, i) => {
             const meta = chart.getDatasetMeta(i);
             if (!meta || meta.hidden) return;
             meta.data.forEach((bar, index) => {
               const val = dataset.data[index];
-              if (val !== null && val !== undefined) {
+              if (val === null || val === undefined) return;
+              if (multiSeries && Number(val) === 0) return;
+              if (isHorizontal) {
+                ctx.fillText(String(val), bar.x + 5, bar.y);
+              } else {
                 ctx.fillText(String(val), bar.x, bar.y - 3);
               }
             });
@@ -2372,6 +2437,8 @@
     function logoutUser() {
       currentUser = null;
       localStorage.removeItem('tiei_current_user');
+      const dashDeptSel = document.getElementById('dashboard-dept-filter');
+      if (dashDeptSel) dashDeptSel.value = 'ALL';
       closeMapDrilldown();
       if (typeof closeMobileSidebar === 'function') closeMobileSidebar();
       const shellEl = document.getElementById('app-shell');
@@ -2598,11 +2665,39 @@
     // ==========================================
     // FETCH STATS & RENDER CHARTS + SUMMARY TABLES
     // ==========================================
+    function getSelectedDashboardDept() {
+      return document.getElementById('dashboard-dept-filter')?.value || 'ALL';
+    }
+
+    async function onDashboardDeptFilterChange() {
+      subDisplayLimit = 50;
+      const sup = currentUser ? currentUser.emp_no : 'TPS001';
+      await fetchStats(sup);
+      renderSubordinatesTable();
+      if (currentDrillZoneId) {
+        await loadMapZoneDrilldown();
+      }
+    }
+
     async function fetchStats(supervisorEmpNo) {
       try {
         const sup = supervisorEmpNo || (currentUser ? currentUser.emp_no : 'TPS001');
-        const res = await fetch(`/api/stats?supervisor=${sup}&emp_no=${sup}`);
+        const selectedDept = getSelectedDashboardDept();
+        const deptParam = selectedDept && selectedDept !== 'ALL' ? `&department=${encodeURIComponent(selectedDept)}` : '';
+        const res = await fetch(`/api/stats?supervisor=${encodeURIComponent(sup)}&emp_no=${encodeURIComponent(sup)}${deptParam}`);
         statsData = await res.json();
+
+        // Populate global Dashboard Department filter while preserving user selection
+        const deptSel = document.getElementById('dashboard-dept-filter');
+        if (deptSel && Array.isArray(statsData.available_departments)) {
+          const prevVal = selectedDept || 'ALL';
+          deptSel.innerHTML = '<option value="ALL">All Departments</option>' +
+            statsData.available_departments.map(d => `<option value="${escapeKaizenHtml(d)}">${escapeKaizenHtml(d)}</option>`).join('');
+          deptSel.value = statsData.available_departments.includes(prevVal) ? prevVal : 'ALL';
+        }
+        const activeDept = getSelectedDashboardDept();
+        const totalSubEl = document.getElementById('stat-total-sub');
+        if (totalSubEl) totalSubEl.innerText = activeDept === 'ALL' ? 'All Divisions (AE – DM)' : activeDept;
 
         document.getElementById('stat-total-emps').innerText = (statsData.total_employees ?? 0).toLocaleString();
         const b = statsData.tps_basic_stats || { total_eligible: 0, certified: 0, percentage: 0 };
@@ -2703,18 +2798,22 @@
           kpiModalState.rows = await res.json();
         } else {
           if (filtersEl) filtersEl.classList.remove('hidden');
+          const activeDept = getSelectedDashboardDept();
           let url = `/api/employees?supervisor=${encodeURIComponent(sup)}&eligible_only=true`;
+          if (activeDept && activeDept !== 'ALL') {
+            url += '&area=' + encodeURIComponent(activeDept);
+          }
           if (type === 'basics') {
             titleEl.innerText = 'TPS Basics Program Associates (AE & TL)';
-            subEl.innerText = 'Grades: AE1, AE2, AE3, Z10, Z11, Z12';
+            subEl.innerText = 'Grades: AE1, AE2, AE3, Z10, Z11, Z12' + (activeDept !== 'ALL' ? ` • ${activeDept}` : '');
             url += '&category=' + encodeURIComponent('TPS Basics');
           } else if (type === 'advance') {
             titleEl.innerText = 'TPS Advance Program Associates (GL, AM & DM)';
-            subEl.innerText = 'Grades: Z21, Z22, Z23, Z31';
+            subEl.innerText = 'Grades: Z21, Z22, Z23, Z31' + (activeDept !== 'ALL' ? ` • ${activeDept}` : '');
             url += '&category=' + encodeURIComponent('TPS Advance');
           } else {
             titleEl.innerText = 'Total TPS Program Associates';
-            subEl.innerText = 'All eligible participants (AE1–AE3, Z10–Z12, Z21–Z23, Z31)';
+            subEl.innerText = 'All eligible participants (AE1–AE3, Z10–Z12, Z21–Z23, Z31)' + (activeDept !== 'ALL' ? ` • ${activeDept}` : '');
           }
           const res = await fetch(url);
           kpiModalState.rows = await res.json();
@@ -3153,7 +3252,9 @@
       if (tbody) tbody.innerHTML = '<tr><td colspan="7" class="p-4 text-center text-[#64748B]">Loading certified associates...</td></tr>';
 
       try {
-        const res = await fetch(`/api/plant_map/zone/${currentDrillZoneId}?category=${currentDrillCategory}&supervisor=${sup}`);
+        const activeDept = getSelectedDashboardDept();
+        const deptQuery = activeDept && activeDept !== 'ALL' ? `&department=${encodeURIComponent(activeDept)}` : '';
+        const res = await fetch(`/api/plant_map/zone/${currentDrillZoneId}?category=${currentDrillCategory}&supervisor=${encodeURIComponent(sup)}${deptQuery}`);
         currentDrillData = await res.json();
         document.getElementById('drilldown-zone-title').innerText = `${currentDrillData.zone.label} — ${currentDrillData.zone.sub_label}`;
         document.getElementById('drilldown-zone-subtitle').innerText =
@@ -3246,6 +3347,16 @@
       if (!tbody) return;
 
       let list = subordinatesData || [];
+      const activeDept = getSelectedDashboardDept();
+      if (activeDept && activeDept !== 'ALL') {
+        const deptUp = activeDept.trim().toUpperCase();
+        list = list.filter(s => String(s.working_area || '').trim().toUpperCase() === deptUp);
+      }
+      const subMgrEl = document.getElementById('sub-manager-name');
+      if (subMgrEl && currentUser) {
+        const baseScope = isAdminUser(currentUser) ? 'All TIEI Associates' : `${currentUser.name} (${currentUser.hierarchy_role})`;
+        subMgrEl.innerText = (activeDept && activeDept !== 'ALL') ? `${baseScope} — ${activeDept}` : baseScope;
+      }
 
       // Strictly enforce TPS tab isolation so AE/TL never appear in Advance and GL/AM/DM never appear in Basics
       if (canViewDashboardGraphs(currentUser)) {
@@ -3523,9 +3634,13 @@
           options: {
             responsive: true,
             maintainAspectRatio: false,
-            plugins: { legend: { position: 'top', labels: { boxWidth: 9, font: { size: 9 } } } },
+            layout: { padding: { top: 20 } },
+            plugins: {
+              legend: { position: 'top', labels: { boxWidth: 9, font: { size: 9 } } },
+              barTopLabels: { enabled: true }
+            },
             scales: {
-              y: { beginAtZero: true, ticks: { precision: 0, font: { size: 11 } } },
+              y: { beginAtZero: true, grace: '12%', ticks: { precision: 0, font: { size: 11 } } },
               x: { ticks: { font: { size: 10 }, maxRotation: 30 } }
             }
           }
@@ -3547,9 +3662,10 @@
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          plugins: { legend: { display: false } },
+          layout: { padding: { top: 22 } },
+          plugins: { legend: { display: false }, barTopLabels: { enabled: true } },
           scales: {
-            y: { beginAtZero: true, ticks: { precision: 0, font: { size: 11 } } },
+            y: { beginAtZero: true, grace: '12%', ticks: { precision: 0, font: { size: 11 } } },
             x: { ticks: { font: { size: 9 }, maxRotation: 35 } }
           }
         }
@@ -3676,9 +3792,13 @@
             options: {
               responsive: true,
               maintainAspectRatio: false,
-              plugins: { legend: { position: 'top', labels: { boxWidth: 10, font: { size: 10 } } } },
+              layout: { padding: { top: 22 } },
+              plugins: {
+                legend: { position: 'top', labels: { boxWidth: 10, font: { size: 10 } } },
+                barTopLabels: { enabled: true }
+              },
               scales: {
-                y: { beginAtZero: true, ticks: { precision: 0, font: { size: 11 } } },
+                y: { beginAtZero: true, grace: '12%', ticks: { precision: 0, font: { size: 11 } } },
                 x: { ticks: { font: { size: 9 }, maxRotation: 35 } }
               }
             }
@@ -3703,9 +3823,13 @@
               indexAxis: 'y',
               responsive: true,
               maintainAspectRatio: false,
-              plugins: { legend: { position: 'top', labels: { boxWidth: 10, font: { size: 10 } } } },
+              layout: { padding: { right: 34 } },
+              plugins: {
+                legend: { position: 'top', labels: { boxWidth: 10, font: { size: 10 } } },
+                barTopLabels: { enabled: true }
+              },
               scales: {
-                x: { beginAtZero: true, ticks: { precision: 0, font: { size: 10 } } },
+                x: { beginAtZero: true, grace: '12%', ticks: { precision: 0, font: { size: 10 } } },
                 y: { ticks: { font: { size: 10 } } }
               }
             }
@@ -3734,9 +3858,13 @@
               indexAxis: 'y',
               responsive: true,
               maintainAspectRatio: false,
-              plugins: { legend: { display: false } },
+              layout: { padding: { right: 34 } },
+              plugins: {
+                legend: { display: false },
+                barTopLabels: { enabled: true }
+              },
               scales: {
-                x: { beginAtZero: true, ticks: { precision: 0, font: { size: 11 } } },
+                x: { beginAtZero: true, grace: '12%', ticks: { precision: 0, font: { size: 11 } } },
                 y: { ticks: { font: { size: 10 } } }
               }
             }

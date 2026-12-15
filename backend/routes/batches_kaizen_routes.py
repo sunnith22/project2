@@ -1057,14 +1057,26 @@ def get_proposals_kaizen_analytics():
             if emp_obj.get('hierarchy_role') == 'TL':
                 tl_name = emp_obj.get('name')
             else:
-                boss_no = str(emp_obj.get('reports_to_emp_no') or '').strip().upper()
-                boss_obj = emp_by_no.get(boss_no) or (emp_by_no.get(boss_no.zfill(5)) if boss_no.isdigit() else None)
-                if boss_obj and boss_obj.get('hierarchy_role') == 'TL':
-                    tl_name = boss_obj.get('name')
-                elif boss_obj and boss_obj.get('name'):
-                    tl_name = boss_obj.get('name')
-                elif emp_obj.get('boss_name'):
-                    tl_name = str(emp_obj.get('boss_name')).split('(')[0].strip()
+                # Only attribute to an actual Team Leader (TL) in the reporting chain;
+                # never fall back to GL/AM/DM/Manager approvers or boss_name.
+                visited_nos = set()
+                cur_obj = emp_obj
+                while cur_obj:
+                    boss_no = str(cur_obj.get('reports_to_emp_no') or '').strip().upper()
+                    if not boss_no or boss_no in visited_nos:
+                        break
+                    visited_nos.add(boss_no)
+                    boss_obj = (
+                        emp_by_no.get(boss_no)
+                        or (emp_by_no.get(boss_no.lstrip('0') or '0') if boss_no.isdigit() else None)
+                        or (emp_by_no.get(boss_no.zfill(5)) if boss_no.isdigit() else None)
+                    )
+                    if not boss_obj:
+                        break
+                    if boss_obj.get('hierarchy_role') == 'TL':
+                        tl_name = boss_obj.get('name')
+                        break
+                    cur_obj = boss_obj
         if tl_name:
             ta = tl_agg.setdefault(tl_name, {"proposed": 0, "approved": 0, "points": 0, "approved_points": 0})
             ta["proposed"] += 1

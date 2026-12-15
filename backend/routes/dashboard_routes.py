@@ -35,6 +35,8 @@ dashboard_bp = Blueprint('dashboard_bp', __name__)
 def get_stats():
     trigger_debounced_emp_sync(get_db)
     supervisor = request.args.get('supervisor') or request.args.get('current_user') or request.args.get('emp_no')
+    dept_filter = (request.args.get('department') or request.args.get('dept') or '').strip()
+    dept_filter_up = dept_filter.upper() if dept_filter and dept_filter.upper() != 'ALL' else ''
     conn = get_db()
     ensure_app_schema(conn)
     cursor = conn.cursor()
@@ -95,7 +97,19 @@ def get_stats():
             FROM employees{scope_where}""",
         params
     ).fetchall()
-    scoped_emps = [dict(r) for r in scoped_rows]
+    all_scoped_emps = [dict(r) for r in scoped_rows]
+    available_departments = sorted({
+        (e.get('working_area') or '').strip()
+        for e in all_scoped_emps
+        if e.get('hierarchy_role') in TPS_ELIGIBLE_ROLES and (e.get('working_area') or '').strip()
+    })
+    if dept_filter_up:
+        scoped_emps = [
+            e for e in all_scoped_emps
+            if (e.get('working_area') or '').strip().upper() == dept_filter_up
+        ]
+    else:
+        scoped_emps = all_scoped_emps
     # Only AE through DM (AE1-AE3, Z10-Z12, Z21-Z23, Z31) are participants in the TPS program;
     # roles above DM (Manager/GM/VP/MD) monitor performance and are excluded from program counts.
     program_emps = [e for e in scoped_emps if e.get('hierarchy_role') in TPS_ELIGIBLE_ROLES]
@@ -372,6 +386,9 @@ def get_stats():
         placeholders = ','.join(['?'] * len(allowed_emp_nos))
         cert_sql += f" AND e.emp_no IN ({placeholders})"
         cert_params.extend(list(allowed_emp_nos))
+    if dept_filter_up:
+        cert_sql += " AND UPPER(COALESCE(e.working_area, '')) = ?"
+        cert_params.append(dept_filter_up)
     cert_rows = cursor.execute(cert_sql, cert_params).fetchall()
     for r in cert_rows:
         d_str = str((r['issue_date'] if isinstance(r, dict) else r[0]) or '')
@@ -504,7 +521,9 @@ def get_stats():
         "tps_advance_stats": tps_advance_stats,
         "plant_map_stats": plant_map_stats,
         "dept_stats": dept_stats,
-        "month_stats": month_stats
+        "month_stats": month_stats,
+        "available_departments": available_departments,
+        "selected_department": dept_filter or "ALL"
     })
 
 @dashboard_bp.route('/api/plant_map/zone/<zone_id>')
@@ -517,6 +536,8 @@ def get_plant_map_zone_drilldown(zone_id):
     zone_key = str(zone_id or '').upper()
     category_filter = str(request.args.get('category', 'all')).lower()
     supervisor = request.args.get('supervisor') or request.args.get('emp_no')
+    dept_filter = (request.args.get('department') or request.args.get('dept') or '').strip()
+    dept_filter_up = dept_filter.upper() if dept_filter and dept_filter.upper() != 'ALL' else ''
 
     zone_meta = next((z for z in PLANT_MAP_ZONES if z['zone_id'] == zone_key), None)
     if not zone_meta:
@@ -576,6 +597,8 @@ def get_plant_map_zone_drilldown(zone_id):
     for r in rows:
         e = dict(r)
         if e.get('hierarchy_role') not in TPS_ELIGIBLE_ROLES:
+            continue
+        if dept_filter_up and (e.get('working_area') or '').strip().upper() != dept_filter_up:
             continue
         if map_working_area_to_zone(e.get('working_area')) != zone_key:
             continue

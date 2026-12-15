@@ -48,10 +48,12 @@ def is_emp_advance_certified(emp):
 
 PLANT_MAP_ZONES = [
     {"zone_id": "TNGA_ASSY", "label": "TNGA ASSY", "sub_label": "TNGA Assy 1, 2, 3 & TNGA Line Supply"},
-    {"zone_id": "GD", "label": "GD", "sub_label": "Mfg Excellence, Prod DC, GD Assy, GD Machining, Prod Supp Auto & Tool Mgmt"},
+    {"zone_id": "GD_ASSY", "label": "GD ASSY", "sub_label": "Eng Assy 1, Eng Assy 2 & Eng Assy 3"},
+    {"zone_id": "GD_MC", "label": "GD M/C", "sub_label": "Eng Production - Block, Crank & Head"},
+    {"zone_id": "TOOL_MGMT", "label": "TOOL MGMNT", "sub_label": "Tool Management & Engineering"},
+    {"zone_id": "OTHERS", "label": "OTHERS (GD)", "sub_label": "Mfg Excellence, Prod DC, Maint, QA, HR & Other Depts"},
     {"zone_id": "TNGA_MC", "label": "TNGA M/C", "sub_label": "TNGA Machining Block, Crank & Head"},
     {"zone_id": "WAREHOUSE", "label": "New Warehouse", "sub_label": "PC, SCM, Purchase & Logistics"},
-    {"zone_id": "OTHERS", "label": "Others", "sub_label": "QA, Maintenance, Engg, HR, Finance & Common Support"},
     {"zone_id": "DOJO", "label": "Dojo", "sub_label": "FST, Dojo Training & L&D"},
     {"zone_id": "UTILITY", "label": "Utility", "sub_label": "Utility, Facility & Safety"},
     {"zone_id": "D_CENTER", "label": "D Center", "sub_label": "Information Systems & Data Center"},
@@ -73,17 +75,16 @@ def map_working_area_to_zone(working_area):
     # TNGA M/C: TNGA MACHINING BLOCK, CRANK, HEAD
     if 'TNGA' in up and any(k in up for k in ('HEAD', 'CRANK', 'BLOCK', 'MACHINING')) and 'LOGISTICS' not in up and 'MAINTENANCE' not in up:
         return 'TNGA_MC'
-    # GD Area: 1) Manufacturing Excellence, 2) Production DC, 3) GD ASSY (ENG ASSY 1/2/3),
-    # 4) GD MACHINING (ENG PRODUCTION - BLOCK, CRANK, HEAD), 5) PRODUCTION SUPPORT AUTO, 6) TOOL MANAGEMENT
-    if (
-        'MANUFACTURING EXCELLENCE' in up
-        or 'PRODUCTION - DC' in up or 'PRODUCTION DC' in up or 'PLANT ENGINEERING - DC' in up
-        or 'ENG-ASSY' in up or 'ENG ASSY' in up or 'GD ASSY' in up or 'GD - ASSY' in up
-        or 'ENG-PROD' in up or 'ENG PROD' in up or 'ENG PRODUCTION' in up or 'GD MACHINING' in up
-        or 'PRODUCTION SUPPORT-AUTO' in up or 'PRODUCTION SUPPORT AUTO' in up
-        or 'TOOL MGMT' in up or 'TOOL MANAGEMENT' in up
-    ):
-        return 'GD'
+    # GD ASSY: ENG ASSY 1, ENG ASSY 2, ENG ASSY 3 (excluding maintenance)
+    if any(k in up for k in ('ENG-ASSY', 'ENG ASSY', 'GD ASSY', 'GD - ASSY')) and 'MAINTENANCE' not in up:
+        return 'GD_ASSY'
+    # GD M/C: ENG PRODUCTION - BLOCK, CRANK, HEAD & MACHINING
+    if any(k in up for k in ('ENG-PROD', 'ENG PROD', 'ENG PRODUCTION', 'GD MACHINING')):
+        return 'GD_MC'
+    # Tool Management inside GD
+    if 'TOOL MGMT' in up or 'TOOL MANAGEMENT' in up:
+        return 'TOOL_MGMT'
+    # New Warehouse: PC, SCM, Purchase & Logistics
     if any(k in up for k in ('LOGISTICS', 'SCM', 'PURCHASE', 'SERVICE PARTS', 'PC -', 'PC AND', 'WAREHOUSE', 'W/H', 'DOCK')):
         return 'WAREHOUSE'
     return 'OTHERS'
