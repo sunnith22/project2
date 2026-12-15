@@ -661,8 +661,16 @@ def fetch_and_sync_from_api(
         try:
             dept_records, dept_source = fetch_json_from_api(
                 resolved_dept_url,
-                auth_header=dept_auth_header or getattr(config, 'TIEI_EMP_DEPT_API_KEY', ''),
-                custom_headers=dept_custom_headers or getattr(config, 'TIEI_EMP_DEPT_API_HEADERS', {}),
+                auth_header=(
+                    dept_auth_header
+                    or getattr(config, 'TIEI_EMP_DEPT_API_KEY', '')
+                    or getattr(config, 'TIEI_EMP_API_KEY', '')
+                ),
+                custom_headers=(
+                    dept_custom_headers
+                    or getattr(config, 'TIEI_EMP_DEPT_API_HEADERS', {})
+                    or getattr(config, 'TIEI_EMP_API_HEADERS', {})
+                ),
                 timeout=timeout,
                 fallback_file=getattr(config, 'EMP_DEPT_LOCAL_FALLBACK_FILE', None),
                 label="TIEI EMP DEPT API"
