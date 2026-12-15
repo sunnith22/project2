@@ -47,10 +47,11 @@ def is_emp_advance_certified(emp):
     return role in TPS_ADVANCE_ROLES and (int(emp.get('champion_certified') or 0) == 1 or int(emp.get('practitioner_certified') or 0) == 1 or int(emp.get('current_level') or 1) >= 2)
 
 PLANT_MAP_ZONES = [
-    {"zone_id": "TNGA_ASSY", "label": "TNGA ASSY", "sub_label": "TNGA Assembly & Line Supply"},
-    {"zone_id": "GD", "label": "GD", "sub_label": "GD Production, Assy, QA & Engg"},
-    {"zone_id": "TNGA_MC", "label": "TNGA M/C", "sub_label": "TNGA Head, Block & Crank Machining"},
-    {"zone_id": "WAREHOUSE", "label": "Warehouse / W/H", "sub_label": "New Warehouse, PC & SCM"},
+    {"zone_id": "TNGA_ASSY", "label": "TNGA ASSY", "sub_label": "TNGA Assy 1, 2, 3 & TNGA Line Supply"},
+    {"zone_id": "GD", "label": "GD", "sub_label": "Mfg Excellence, Prod DC, GD Assy, GD Machining, Prod Supp Auto & Tool Mgmt"},
+    {"zone_id": "TNGA_MC", "label": "TNGA M/C", "sub_label": "TNGA Machining Block, Crank & Head"},
+    {"zone_id": "WAREHOUSE", "label": "New Warehouse", "sub_label": "PC, SCM, Purchase & Logistics"},
+    {"zone_id": "OTHERS", "label": "Others", "sub_label": "QA, Maintenance, Engg, HR, Finance & Common Support"},
     {"zone_id": "DOJO", "label": "Dojo", "sub_label": "FST, Dojo Training & L&D"},
     {"zone_id": "UTILITY", "label": "Utility", "sub_label": "Utility, Facility & Safety"},
     {"zone_id": "D_CENTER", "label": "D Center", "sub_label": "Information Systems & Data Center"},
@@ -59,20 +60,33 @@ PLANT_MAP_ZONES = [
 def map_working_area_to_zone(working_area):
     up = str(working_area or '').upper().strip()
     if not up:
-        return 'GD'
+        return 'OTHERS'
     if 'DOJO' in up or 'LEARNING AND DEVELOPMENT' in up:
         return 'DOJO'
     if 'INFORMATION SYSTEMS' in up or 'D CENTER' in up or 'DATA CENTER' in up:
         return 'D_CENTER'
     if 'UTILITY' in up or 'INFRA' in up or 'FACILITY' in up or 'SAFETY' in up:
         return 'UTILITY'
-    if 'TNGA' in up and any(k in up for k in ('ASSY', 'ASSEMBLY', 'LINE SUPPLY')):
+    # TNGA ASSY: TNGA ASSY 1, TNGA ASSY 2, TNGA ASSY 3, TNGA LINE SUPPLY
+    if 'TNGA' in up and any(k in up for k in ('ASSY 1', 'ASSY 2', 'ASSY 3', 'ASSY-1', 'ASSY-2', 'ASSY-3', 'TNGA - ASSEMBLY', 'TNGA ASSEMBLY', 'LINE SUPPLY')) and 'LOGISTICS' not in up and 'MAINTENANCE' not in up:
         return 'TNGA_ASSY'
-    if 'TNGA' in up and any(k in up for k in ('HEAD', 'CRANK', 'BLOCK', 'MACHINING')):
+    # TNGA M/C: TNGA MACHINING BLOCK, CRANK, HEAD
+    if 'TNGA' in up and any(k in up for k in ('HEAD', 'CRANK', 'BLOCK', 'MACHINING')) and 'LOGISTICS' not in up and 'MAINTENANCE' not in up:
         return 'TNGA_MC'
+    # GD Area: 1) Manufacturing Excellence, 2) Production DC, 3) GD ASSY (ENG ASSY 1/2/3),
+    # 4) GD MACHINING (ENG PRODUCTION - BLOCK, CRANK, HEAD), 5) PRODUCTION SUPPORT AUTO, 6) TOOL MANAGEMENT
+    if (
+        'MANUFACTURING EXCELLENCE' in up
+        or 'PRODUCTION - DC' in up or 'PRODUCTION DC' in up or 'PLANT ENGINEERING - DC' in up
+        or 'ENG-ASSY' in up or 'ENG ASSY' in up or 'GD ASSY' in up or 'GD - ASSY' in up
+        or 'ENG-PROD' in up or 'ENG PROD' in up or 'ENG PRODUCTION' in up or 'GD MACHINING' in up
+        or 'PRODUCTION SUPPORT-AUTO' in up or 'PRODUCTION SUPPORT AUTO' in up
+        or 'TOOL MGMT' in up or 'TOOL MANAGEMENT' in up
+    ):
+        return 'GD'
     if any(k in up for k in ('LOGISTICS', 'SCM', 'PURCHASE', 'SERVICE PARTS', 'PC -', 'PC AND', 'WAREHOUSE', 'W/H', 'DOCK')):
         return 'WAREHOUSE'
-    return 'GD'
+    return 'OTHERS'
 
 DEPT_GROUPS = [
     ("Mfg", "Mfg"),

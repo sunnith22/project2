@@ -27,6 +27,8 @@ def main():
     group.add_argument("--url", "-u", default=config.TIEI_EMP_API_URL, help="URL of TIEI Employee Details API (defaults to backend/config.py)")
 
     parser.add_argument("--token", "-t", default=config.TIEI_EMP_API_KEY, help="Bearer token or API key for remote API authentication")
+    parser.add_argument("--dept-url", default=getattr(config, 'TIEI_EMP_DEPT_API_URL', ''), help="Optional 2nd API URL supplying ONLY EMP_NO -> DEP_DEPTNAME")
+    parser.add_argument("--dept-token", default=getattr(config, 'TIEI_EMP_DEPT_API_KEY', ''), help="Optional Bearer token for the 2nd Department API")
     parser.add_argument("--header", "-H", action="append", help="Custom HTTP headers in 'Key: Value' format")
     parser.add_argument("--db", default=None, help="Optional SQLite database path (defaults to active PostgreSQL/SQLite config)")
 
@@ -64,7 +66,9 @@ def main():
                 conn,
                 api_url=args.url,
                 auth_header=args.token,
-                custom_headers=custom_headers
+                custom_headers=custom_headers,
+                dept_api_url=args.dept_url,
+                dept_auth_header=args.dept_token
             )
 
         print("\n=======================================================")

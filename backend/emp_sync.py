@@ -186,10 +186,12 @@ def _pick_field(item, *keys):
     return ''
 
 
-def sanitize_employee_record(item, grade_lookup=None):
+def sanitize_employee_record(item, grade_lookup=None, dept_by_emp_map=None):
     """
     Validates and normalizes incoming TIEI API payload.
     Handles empty records, dict emails like {}, and formats employee IDs.
+    If department name is missing from API 1, looks up ONLY the department name
+    from dept_by_emp_map (supplied by the optional secondary Department API).
     """
     if not isinstance(item, dict):
         return None
@@ -214,6 +216,14 @@ def sanitize_employee_record(item, grade_lookup=None):
         'DEP_DEPTNAME', 'DEPT_NAME', 'DEPARTMENT_NAME', 'DEPARTMENT',
         'DEP_NAME', 'dept_name', 'working_area'
     )
+    if not dept_name and dept_by_emp_map:
+        eno_up = emp_no.strip().upper()
+        dept_name = (
+            dept_by_emp_map.get(eno_up)
+            or (dept_by_emp_map.get(eno_up.lstrip('0') or '0') if eno_up.isdigit() else None)
+            or (dept_by_emp_map.get(eno_up.zfill(5)) if eno_up.isdigit() else None)
+            or ''
+        )
     if not dept_name:
         dept_name = "PRODUCTION"
 
@@ -292,7 +302,43 @@ def _resolve_role_and_rank(emp_no, height, explicit_desig="", grade=""):
     else:
         return 'AE', 6, 'Associate Engineer'
 
-def sync_employees_data(conn, records, source_label="API", prune_ineligible=None):
+def _extract_emp_list(records):
+    if isinstance(records, list):
+        return records
+    if isinstance(records, dict):
+        lower_keys = {str(k).strip().lower(): v for k, v in records.items()}
+        for key in ('data', 'records', 'employees', 'items'):
+            if isinstance(lower_keys.get(key), list):
+                return lower_keys[key]
+        if 'emp_no' in lower_keys:
+            return [records]
+    raise ValueError("Employee API response must be a JSON array or have a 'data' array")
+
+
+def build_emp_dept_map(records):
+    """Extracts ONLY (EMP_NO -> DEP_DEPTNAME) from a secondary employee API payload."""
+    dept_map = {}
+    for item in _extract_emp_list(records):
+        if not isinstance(item, dict):
+            continue
+        eno = _normalize_emp_no(_pick_field(item, 'EMP_NO', 'emp_no')).upper()
+        if not eno:
+            continue
+        dept_name = _pick_field(
+            item,
+            'DEP_DEPTNAME', 'DEP_DEPT_NAME', 'DEPT_NAME', 'DEPARTMENT_NAME',
+            'DEPARTMENT', 'DEP_NAME', 'dept_name', 'working_area'
+        )
+        if not dept_name:
+            continue
+        dept_map[eno] = dept_name
+        if eno.isdigit():
+            dept_map.setdefault(eno.lstrip('0') or '0', dept_name)
+            dept_map.setdefault(eno.zfill(5), dept_name)
+    return dept_map
+
+
+def sync_employees_data(conn, records, source_label="API", prune_ineligible=None, dept_by_emp_map=None):
     """
     Safely upserts eligible employees (AE & above) into local database:
     - Filters out operators, trainees, apprentices, contract & non-eligible grades.
@@ -303,23 +349,7 @@ def sync_employees_data(conn, records, source_label="API", prune_ineligible=None
     ensure_sync_columns(conn)
     cursor = conn.cursor()
 
-    if not isinstance(records, list):
-        if isinstance(records, dict):
-            lower_keys = {str(k).strip().lower(): v for k, v in records.items()}
-            if isinstance(lower_keys.get('data'), list):
-                records = lower_keys['data']
-            elif isinstance(lower_keys.get('records'), list):
-                records = lower_keys['records']
-            elif isinstance(lower_keys.get('employees'), list):
-                records = lower_keys['employees']
-            elif isinstance(lower_keys.get('items'), list):
-                records = lower_keys['items']
-            elif 'emp_no' in lower_keys:
-                records = [records]
-            else:
-                raise ValueError("Employee API response must be a JSON array or have a 'data' array")
-        else:
-            raise ValueError("Employee API response must be a JSON array or have a 'data' array")
+    records = _extract_emp_list(records)
 
     now_iso = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     grade_lookup = load_grade_lookup()
@@ -328,7 +358,7 @@ def sync_employees_data(conn, records, source_label="API", prune_ineligible=None
     skipped_ineligible = 0
     boss_lookup = {}
     for r in records:
-        clean = sanitize_employee_record(r, grade_lookup=grade_lookup)
+        clean = sanitize_employee_record(r, grade_lookup=grade_lookup, dept_by_emp_map=dept_by_emp_map)
         if not clean:
             continue
         if not is_tps_eligible_record(clean['emp_no'], clean.get('grade', ''), clean.get('explicit_desig', '')):
@@ -592,10 +622,20 @@ def fetch_json_from_api(api_url, auth_header=None, custom_headers=None, timeout=
         raise RuntimeError(f"Connection failed to '{api_url}': {e.reason}")
 
 
-def fetch_and_sync_from_api(conn, api_url=None, auth_header=None, custom_headers=None, timeout=None):
+def fetch_and_sync_from_api(
+    conn,
+    api_url=None,
+    auth_header=None,
+    custom_headers=None,
+    timeout=None,
+    dept_api_url=None,
+    dept_auth_header=None,
+    dept_custom_headers=None
+):
     """
     Connects to the external HTTP/HTTPS TIEI Employee Details API and updates database.
-    Defaults to settings configured in backend/config.py.
+    If TIEI_EMP_DEPT_API_URL (or dept_api_url) is configured, merges ONLY the department
+    name from that 2nd API keyed by EMP_NO.
     """
     resolved_url = (api_url or config.TIEI_EMP_API_URL).strip()
     resolved_auth = auth_header or config.TIEI_EMP_API_KEY
@@ -610,7 +650,25 @@ def fetch_and_sync_from_api(conn, api_url=None, auth_header=None, custom_headers
         fallback_file=fallback_file,
         label="TIEI EMP SYNC"
     )
-    return sync_employees_data(conn, records, source_label=source_label)
+
+    dept_by_emp_map = {}
+    resolved_dept_url = (dept_api_url if dept_api_url is not None else getattr(config, 'TIEI_EMP_DEPT_API_URL', '')).strip()
+    if resolved_dept_url:
+        try:
+            dept_records, dept_source = fetch_json_from_api(
+                resolved_dept_url,
+                auth_header=dept_auth_header or getattr(config, 'TIEI_EMP_DEPT_API_KEY', ''),
+                custom_headers=dept_custom_headers or getattr(config, 'TIEI_EMP_DEPT_API_HEADERS', {}),
+                timeout=timeout,
+                fallback_file=getattr(config, 'EMP_DEPT_LOCAL_FALLBACK_FILE', None),
+                label="TIEI EMP DEPT API"
+            )
+            dept_by_emp_map = build_emp_dept_map(dept_records)
+            print(f"[TIEI EMP DEPT API] Merged {len(dept_by_emp_map)} EMP_NO -> DEP_DEPTNAME entries from {dept_source}")
+        except Exception as dept_err:
+            print(f"[TIEI EMP DEPT API WARNING] Department API fetch skipped: {dept_err}")
+
+    return sync_employees_data(conn, records, source_label=source_label, dept_by_emp_map=dept_by_emp_map)
 
 def resolve_unknown_employee_from_api(conn, query_identifier):
     """

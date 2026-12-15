@@ -152,6 +152,8 @@ def api_sync_employees():
     api_url = (body.get('api_url') or getattr(config, 'TIEI_EMP_API_URL', '') or os.environ.get('TIEI_EMP_API_URL', '')).strip()
     api_token = body.get('api_token') or getattr(config, 'TIEI_EMP_API_KEY', '') or os.environ.get('TIEI_EMP_API_KEY', '')
     custom_headers = body.get('headers') or getattr(config, 'TIEI_EMP_API_HEADERS', {})
+    dept_api_url = (body.get('dept_api_url') or getattr(config, 'TIEI_EMP_DEPT_API_URL', '') or os.environ.get('TIEI_EMP_DEPT_API_URL', '')).strip()
+    dept_api_token = body.get('dept_api_token') or getattr(config, 'TIEI_EMP_DEPT_API_KEY', '') or os.environ.get('TIEI_EMP_DEPT_API_KEY', '')
 
     if not api_url:
         return jsonify({
@@ -165,7 +167,9 @@ def api_sync_employees():
             conn,
             api_url=api_url,
             auth_header=api_token,
-            custom_headers=custom_headers
+            custom_headers=custom_headers,
+            dept_api_url=dept_api_url or None,
+            dept_auth_header=dept_api_token or None
         )
         conn.close()
         return jsonify(result)

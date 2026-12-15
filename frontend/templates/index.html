@@ -852,22 +852,19 @@
                 <text x="565" y="202" text-anchor="middle" font-size="11" font-weight="600" fill="#14243A">CAR PARKING</text>
 
                 <rect x="688" y="176" width="276" height="44" fill="#FFFFFF" stroke="#64748B" stroke-width="1.4" rx="2"/>
-                <text x="826" y="202" text-anchor="middle" font-size="11" font-weight="600" fill="#14243A">UTILITY (NORTH)</text>
-
-                <rect x="515" y="34" width="115" height="110" fill="#FFFFFF" stroke="#64748B" stroke-width="1.4" rx="3"/>
-                <text x="572" y="92" text-anchor="middle" font-size="11.5" font-weight="600" fill="#64748B">EMPTY SPACE</text>
+                <text x="826" y="202" text-anchor="middle" font-size="11" font-weight="600" fill="#14243A">UTILITY</text>
 
                 <rect x="802" y="14" width="162" height="130" fill="#FFFFFF" stroke="#64748B" stroke-width="1.4" rx="3"/>
                 <text x="883" y="83" text-anchor="middle" font-size="11.5" font-weight="600" fill="#64748B">OPEN SPACE</text>
 
-                <rect x="135" y="405" width="122" height="48" fill="#FFFFFF" stroke="#64748B" stroke-width="1.4" rx="2"/>
-                <text x="196" y="434" text-anchor="middle" font-size="11.5" font-weight="700" fill="#14243A">DOCK</text>
+                <rect x="135" y="405" width="126" height="48" fill="#FFFFFF" stroke="#64748B" stroke-width="1.4" rx="2"/>
+                <text x="198" y="434" text-anchor="middle" font-size="11.5" font-weight="700" fill="#14243A">DOCK</text>
 
                 <!-- ZONE 1: NEW WAREHOUSE -->
                 <g id="map-zone-WAREHOUSE" class="map-zone-group" onclick="openMapZoneDrilldown('WAREHOUSE', 'all')">
                   <rect id="map-zone-rect-WAREHOUSE" x="268" y="34" width="247" height="110" fill="#FFFFFF" stroke="#334155" stroke-width="1.8" rx="4"/>
                   <text x="391" y="64" text-anchor="middle" font-size="13" font-weight="700" fill="#14243A">NEW WAREHOUSE</text>
-                  <text x="391" y="80" text-anchor="middle" font-size="10" fill="#64748B">Logistics, SCM, PC &amp; Stores</text>
+                  <text x="391" y="80" text-anchor="middle" font-size="10" fill="#64748B">PC, SCM, Purchase &amp; Logistics</text>
                   <g class="map-pill-btn" onclick="event.stopPropagation(); openMapZoneDrilldown('WAREHOUSE', 'basic')">
                     <rect id="map-pill-bg-WAREHOUSE-basic" x="303" y="95" width="84" height="27" rx="13.5" fill="#ECFDF5" stroke="#10B981" stroke-width="1.6"/>
                     <circle cx="318" cy="108.5" r="4" fill="#10B981"/>
@@ -877,6 +874,23 @@
                     <rect id="map-pill-bg-WAREHOUSE-advance" x="396" y="95" width="88" height="27" rx="13.5" fill="#FFF7ED" stroke="#F58220" stroke-width="1.6"/>
                     <circle cx="411" cy="108.5" r="4" fill="#F58220"/>
                     <text id="map-count-WAREHOUSE-advance" x="446" y="112.5" text-anchor="middle" font-size="11" font-weight="700" fill="#9A3412">0 Adv</text>
+                  </g>
+                </g>
+
+                <!-- ZONE 1B: OTHERS -->
+                <g id="map-zone-OTHERS" class="map-zone-group" onclick="openMapZoneDrilldown('OTHERS', 'all')">
+                  <rect id="map-zone-rect-OTHERS" x="515" y="34" width="120" height="110" fill="#FFFFFF" stroke="#334155" stroke-width="1.8" rx="4"/>
+                  <text x="575" y="59" text-anchor="middle" font-size="12.5" font-weight="700" fill="#14243A">OTHERS</text>
+                  <text x="575" y="73" text-anchor="middle" font-size="9" fill="#64748B">QA, Maint, HR &amp; Engg</text>
+                  <g class="map-pill-btn" onclick="event.stopPropagation(); openMapZoneDrilldown('OTHERS', 'basic')">
+                    <rect id="map-pill-bg-OTHERS-basic" x="530" y="83" width="90" height="23" rx="11.5" fill="#ECFDF5" stroke="#10B981" stroke-width="1.5"/>
+                    <circle cx="543" cy="94.5" r="3.6" fill="#10B981"/>
+                    <text id="map-count-OTHERS-basic" x="580" y="98.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#065F46">0 Basic</text>
+                  </g>
+                  <g class="map-pill-btn" onclick="event.stopPropagation(); openMapZoneDrilldown('OTHERS', 'advance')">
+                    <rect id="map-pill-bg-OTHERS-advance" x="530" y="111" width="90" height="23" rx="11.5" fill="#FFF7ED" stroke="#F58220" stroke-width="1.5"/>
+                    <circle cx="543" cy="122.5" r="3.6" fill="#F58220"/>
+                    <text id="map-count-OTHERS-advance" x="580" y="126.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#9A3412">0 Adv</text>
                   </g>
                 </g>
 
@@ -899,45 +913,37 @@
 
                 <!-- ZONE 3: TNGA ASSY -->
                 <g id="map-zone-TNGA_ASSY" class="map-zone-group" onclick="openMapZoneDrilldown('TNGA_ASSY', 'all')">
-                  <rect id="map-zone-rect-TNGA_ASSY" x="135" y="262" width="122" height="143" fill="#FFFFFF" stroke="#334155" stroke-width="1.8" rx="4"/>
-                  <text x="196" y="294" text-anchor="middle" font-size="13.5" font-weight="700" fill="#14243A">TNGA ASSY</text>
-                  <text x="196" y="310" text-anchor="middle" font-size="9.5" fill="#64748B">Assy 1, 2, 3 &amp; Supply</text>
+                  <rect id="map-zone-rect-TNGA_ASSY" x="135" y="262" width="126" height="143" fill="#FFFFFF" stroke="#334155" stroke-width="1.8" rx="4"/>
+                  <text x="198" y="292" text-anchor="middle" font-size="13.5" font-weight="700" fill="#14243A">TNGA ASSY</text>
+                  <text x="198" y="308" text-anchor="middle" font-size="9.5" fill="#64748B">Assy 1–3 &amp; Line Supply</text>
                   <g class="map-pill-btn" onclick="event.stopPropagation(); openMapZoneDrilldown('TNGA_ASSY', 'basic')">
-                    <rect id="map-pill-bg-TNGA_ASSY-basic" x="148" y="324" width="96" height="27" rx="13.5" fill="#ECFDF5" stroke="#10B981" stroke-width="1.6"/>
-                    <circle cx="163" cy="337.5" r="4" fill="#10B981"/>
-                    <text id="map-count-TNGA_ASSY-basic" x="203" y="341.5" text-anchor="middle" font-size="11" font-weight="700" fill="#065F46">0 Basic</text>
+                    <rect id="map-pill-bg-TNGA_ASSY-basic" x="150" y="324" width="96" height="27" rx="13.5" fill="#ECFDF5" stroke="#10B981" stroke-width="1.6"/>
+                    <circle cx="165" cy="337.5" r="4" fill="#10B981"/>
+                    <text id="map-count-TNGA_ASSY-basic" x="205" y="341.5" text-anchor="middle" font-size="11" font-weight="700" fill="#065F46">0 Basic</text>
                   </g>
                   <g class="map-pill-btn" onclick="event.stopPropagation(); openMapZoneDrilldown('TNGA_ASSY', 'advance')">
-                    <rect id="map-pill-bg-TNGA_ASSY-advance" x="148" y="359" width="96" height="27" rx="13.5" fill="#FFF7ED" stroke="#F58220" stroke-width="1.6"/>
-                    <circle cx="163" cy="372.5" r="4" fill="#F58220"/>
-                    <text id="map-count-TNGA_ASSY-advance" x="203" y="376.5" text-anchor="middle" font-size="11" font-weight="700" fill="#9A3412">0 Adv</text>
+                    <rect id="map-pill-bg-TNGA_ASSY-advance" x="150" y="359" width="96" height="27" rx="13.5" fill="#FFF7ED" stroke="#F58220" stroke-width="1.6"/>
+                    <circle cx="165" cy="372.5" r="4" fill="#F58220"/>
+                    <text id="map-count-TNGA_ASSY-advance" x="205" y="376.5" text-anchor="middle" font-size="11" font-weight="700" fill="#9A3412">0 Adv</text>
                   </g>
                 </g>
 
                 <!-- ZONE 4: GD MAIN PLANT -->
                 <g id="map-zone-GD" class="map-zone-group" onclick="openMapZoneDrilldown('GD', 'all')">
-                  <rect id="map-zone-rect-GD" x="257" y="262" width="388" height="191" fill="#FFFFFF" stroke="#334155" stroke-width="1.8" rx="4"/>
-                  <rect x="262" y="414" width="44" height="39" fill="#F8FAFC" stroke="#64748B" stroke-width="1.2"/>
-                  <text x="284" y="438" text-anchor="middle" font-size="10.5" font-weight="600" fill="#14243A">CR 2</text>
-                  <rect x="306" y="414" width="44" height="39" fill="#F8FAFC" stroke="#64748B" stroke-width="1.2"/>
-                  <text x="328" y="438" text-anchor="middle" font-size="10.5" font-weight="600" fill="#14243A">CR 1</text>
-                  <rect x="352" y="294" width="26" height="159" fill="#F8FAFC" stroke="#64748B" stroke-width="1.2"/>
-                  <text x="369" y="374" text-anchor="middle" font-size="10.5" font-weight="600" fill="#14243A" transform="rotate(-90 369 374)">Board Room</text>
-                  <rect x="378" y="405" width="96" height="48" fill="#F8FAFC" stroke="#64748B" stroke-width="1.2"/>
-                  <text x="426" y="433" text-anchor="middle" font-size="11" font-weight="600" fill="#14243A">RECEPTION</text>
-
-                  <text x="511" y="300" text-anchor="middle" font-size="21" font-weight="800" fill="#14243A">GD</text>
-                  <text x="511" y="319" text-anchor="middle" font-size="10.5" font-weight="500" fill="#64748B">Machining, Assy, QC &amp; Support</text>
+                  <rect id="map-zone-rect-GD" x="261" y="262" width="384" height="191" fill="#FFFFFF" stroke="#334155" stroke-width="1.8" rx="4"/>
+                  <text x="453" y="310" text-anchor="middle" font-size="24" font-weight="800" fill="#14243A">GD</text>
+                  <text x="453" y="330" text-anchor="middle" font-size="10" font-weight="500" fill="#64748B">Mfg Excellence &bull; Production DC &bull; GD Assy (1–3)</text>
+                  <text x="453" y="344" text-anchor="middle" font-size="10" font-weight="500" fill="#64748B">GD Machining (Block/Crank/Head) &bull; Prod Supp Auto &bull; Tool Mgmt</text>
 
                   <g class="map-pill-btn" onclick="event.stopPropagation(); openMapZoneDrilldown('GD', 'basic')">
-                    <rect id="map-pill-bg-GD-basic" x="411" y="338" width="94" height="30" rx="15" fill="#ECFDF5" stroke="#10B981" stroke-width="1.8"/>
-                    <circle cx="428" cy="353" r="4.5" fill="#10B981"/>
-                    <text id="map-count-GD-basic" x="465" y="357.5" text-anchor="middle" font-size="11.5" font-weight="700" fill="#065F46">0 Basic</text>
+                    <rect id="map-pill-bg-GD-basic" x="348" y="368" width="98" height="32" rx="16" fill="#ECFDF5" stroke="#10B981" stroke-width="1.8"/>
+                    <circle cx="366" cy="384" r="4.5" fill="#10B981"/>
+                    <text id="map-count-GD-basic" x="405" y="388.5" text-anchor="middle" font-size="12" font-weight="700" fill="#065F46">0 Basic</text>
                   </g>
                   <g class="map-pill-btn" onclick="event.stopPropagation(); openMapZoneDrilldown('GD', 'advance')">
-                    <rect id="map-pill-bg-GD-advance" x="517" y="338" width="94" height="30" rx="15" fill="#FFF7ED" stroke="#F58220" stroke-width="1.8"/>
-                    <circle cx="534" cy="353" r="4.5" fill="#F58220"/>
-                    <text id="map-count-GD-advance" x="571" y="357.5" text-anchor="middle" font-size="11.5" font-weight="700" fill="#9A3412">0 Adv</text>
+                    <rect id="map-pill-bg-GD-advance" x="460" y="368" width="98" height="32" rx="16" fill="#FFF7ED" stroke="#F58220" stroke-width="1.8"/>
+                    <circle cx="478" cy="384" r="4.5" fill="#F58220"/>
+                    <text id="map-count-GD-advance" x="517" y="388.5" text-anchor="middle" font-size="12" font-weight="700" fill="#9A3412">0 Adv</text>
                   </g>
                 </g>
 
@@ -984,7 +990,7 @@
                 <g id="map-zone-TNGA_MC" class="map-zone-group" onclick="openMapZoneDrilldown('TNGA_MC', 'all')">
                   <rect id="map-zone-rect-TNGA_MC" x="782" y="382" width="182" height="108" fill="#FFFFFF" stroke="#334155" stroke-width="1.8" rx="4"/>
                   <text x="873" y="410" text-anchor="middle" font-size="13.5" font-weight="700" fill="#14243A">TNGA M/C</text>
-                  <text x="873" y="426" text-anchor="middle" font-size="9.5" fill="#64748B">Head, Block, Crank &amp; Maint</text>
+                  <text x="873" y="426" text-anchor="middle" font-size="9.5" fill="#64748B">Machining Block, Crank &amp; Head</text>
                   <g class="map-pill-btn" onclick="event.stopPropagation(); openMapZoneDrilldown('TNGA_MC', 'basic')">
                     <rect id="map-pill-bg-TNGA_MC-basic" x="794" y="440" width="76" height="27" rx="13.5" fill="#ECFDF5" stroke="#10B981" stroke-width="1.6"/>
                     <circle cx="808" cy="453.5" r="3.8" fill="#10B981"/>

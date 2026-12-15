@@ -49,6 +49,11 @@ TIEI_EMP_API_URL = os.environ.get("TIEI_EMP_API_URL", "").strip()
 TIEI_EMP_API_KEY = os.environ.get("TIEI_EMP_API_KEY", "").strip()
 TIEI_EMP_API_HEADERS = _parse_json_dict_env("TIEI_EMP_API_HEADERS")
 
+# Optional secondary Employee Department API (supplies ONLY EMP_NO -> DEP_DEPTNAME)
+TIEI_EMP_DEPT_API_URL = os.environ.get("TIEI_EMP_DEPT_API_URL", "").strip()
+TIEI_EMP_DEPT_API_KEY = os.environ.get("TIEI_EMP_DEPT_API_KEY", "").strip()
+TIEI_EMP_DEPT_API_HEADERS = _parse_json_dict_env("TIEI_EMP_DEPT_API_HEADERS")
+
 # ==============================================================================
 # 2. API 2 — TIEI SUGGESTIONS / KAIZEN / REMAINING DATA API SETTINGS
 # ==============================================================================
@@ -69,6 +74,10 @@ DYNAMIC_LOGIN_SYNC = os.environ.get("DYNAMIC_LOGIN_SYNC", "true").lower() in ("t
 LOCAL_FALLBACK_FILE = os.environ.get(
     "LOCAL_FALLBACK_FILE",
     str(BASE_DIR / "tiei_employees_cache.json")
+)
+EMP_DEPT_LOCAL_FALLBACK_FILE = os.environ.get(
+    "EMP_DEPT_LOCAL_FALLBACK_FILE",
+    str(BASE_DIR / "tiei_emp_depts_cache.json")
 )
 KAIZEN_LOCAL_FALLBACK_FILE = os.environ.get(
     "KAIZEN_LOCAL_FALLBACK_FILE",
