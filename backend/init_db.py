@@ -204,6 +204,22 @@ def ensure_tables(conn):
     )
     ''')
 
+    # 9. Training & Stage Notification Email Audit Logs
+    cursor.execute('''
+    CREATE TABLE IF NOT EXISTS email_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        batch_code TEXT,
+        emp_no TEXT,
+        emp_name TEXT,
+        recipient_email TEXT,
+        mail_type TEXT,
+        subject TEXT,
+        status TEXT,
+        error_message TEXT,
+        created_at TEXT
+    )
+    ''')
+
     conn.commit()
 
 def _list_columns(conn, table_name):

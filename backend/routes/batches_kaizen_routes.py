@@ -18,6 +18,7 @@ from kaizen_sync import (
     fetch_and_sync_kaizens_from_api,
     APPROVED_KAIZEN_STATUSES
 )
+from mailer import send_batch_schedule_emails
 from core import (
     BASE_DIR, UPLOAD_FOLDER, UPLOAD_AVATAR_FOLDER, get_db,
     TPS_BASIC_ROLES, TPS_ADVANCE_ROLES, TPS_ELIGIBLE_ROLES,
@@ -296,13 +297,13 @@ def manage_training_batches():
         if selected_emp_nos:
             ph = ','.join(['?'] * len(selected_emp_nos))
             trainee_rows = cursor.execute(
-                f'SELECT id, emp_no, name, working_area, hierarchy_role, training_status FROM employees WHERE UPPER(emp_no) IN ({ph})',
+                f'SELECT id, emp_no, name, email, working_area, hierarchy_role, training_status FROM employees WHERE UPPER(emp_no) IN ({ph})',
                 [str(x).strip().upper() for x in selected_emp_nos]
             ).fetchall()
         elif selected_emp_ids:
             ph = ','.join(['?'] * len(selected_emp_ids))
             trainee_rows = cursor.execute(
-                f'SELECT id, emp_no, name, working_area, hierarchy_role, training_status FROM employees WHERE id IN ({ph})',
+                f'SELECT id, emp_no, name, email, working_area, hierarchy_role, training_status FROM employees WHERE id IN ({ph})',
                 [int(x) for x in selected_emp_ids]
             ).fetchall()
 
@@ -360,7 +361,7 @@ def manage_training_batches():
                     batch_id, batch_code, emp_id, emp_no, emp_name, hierarchy_role,
                     working_area, category, completion_status, enrolled_by, enrolled_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Enrolled', ?, ?)
-            ''', (batch_id, raw_code, tr['id'], tr['emp_no'], tr['name'], tr.get['hierarchy_role'], tr.get['working_area'], category, resolved_admin_name, now_iso))
+            ''', (batch_id, raw_code, tr['id'], tr['emp_no'], tr['name'], tr.get('hierarchy_role'), tr.get('working_area'), category, resolved_admin_name, now_iso))
 
             for s_date in session_dates:
                 cursor.execute('''
@@ -380,13 +381,22 @@ def manage_training_batches():
 
         _sync_batch_counts(cursor, batch_id, raw_code)
         conn.commit()
+        batch_dict = dict(created_batch)
+        send_mails_flag = bool(data.get('send_mails', False))
+        mail_result = None
+        if send_mails_flag:
+            mail_result = send_batch_schedule_emails(conn, batch_dict, valid_trainees, mail_type='batch_scheduled')
         conn.close()
+        msg = f"Batch {raw_code} ({category}) scheduled with {len(valid_trainees)} trainees!"
+        if mail_result and mail_result.get('message'):
+            msg += f"\n{mail_result['message']}"
         return jsonify({
             "success": True,
-            "batch": dict(created_batch),
+            "batch": batch_dict,
             "enrolled_count": len(valid_trainees),
             "session_dates": session_dates,
-            "message": f"Batch {raw_code} ({category}) scheduled with {len(valid_trainees)} trainees!"
+            "mail_result": mail_result,
+            "message": msg
         })
 
     # GET batches list
@@ -699,7 +709,10 @@ def add_batch_session(batch_identifier):
 
     topic_label = f"{session_topic} ({start_time} - {end_time})"
     members = cursor.execute(
-        'SELECT emp_id, emp_no, emp_name, working_area FROM batch_enrollments WHERE batch_id = ? OR batch_code = ?',
+        '''SELECT be.emp_id, be.emp_no, be.emp_name, be.working_area, e.email
+           FROM batch_enrollments be
+           LEFT JOIN employees e ON (be.emp_id = e.id OR UPPER(be.emp_no) = UPPER(e.emp_no))
+           WHERE be.batch_id = ? OR be.batch_code = ?''',
         (batch['id'], batch['batch_code'])
     ).fetchall()
     now_iso = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
@@ -720,8 +733,66 @@ def add_batch_session(batch_identifier):
             created += 1
 
     conn.commit()
+    send_mails_flag = bool(data.get('send_mails', True))
+    mail_result = None
+    if send_mails_flag and members:
+        mail_result = send_batch_schedule_emails(
+            conn,
+            batch,
+            members,
+            mail_type='session_added',
+            session_info={
+                'session_date': session_date,
+                'start_time': start_time,
+                'end_time': end_time,
+                'session_topic': session_topic
+            }
+        )
     conn.close()
-    return jsonify({"success": True, "created_attendance_rows": created, "session_date": session_date, "session_topic": topic_label})
+    return jsonify({
+        "success": True,
+        "created_attendance_rows": created,
+        "session_date": session_date,
+        "session_topic": topic_label,
+        "mail_result": mail_result
+    })
+
+
+@batches_kaizen_bp.route('/api/training_batches/<batch_identifier>/send_mails', methods=['POST'])
+def send_batch_schedule_notifications(batch_identifier):
+    conn = get_db()
+    ensure_app_schema(conn)
+    cursor = conn.cursor()
+    data = request.get_json(silent=True) or {}
+    auth_role = request.headers.get('X-User-Role') or data.get('user_role')
+    auth_emp_no = request.headers.get('X-User-Emp-No') or data.get('user_emp_no')
+    if auth_emp_no:
+        ar = cursor.execute('SELECT hierarchy_role FROM employees WHERE UPPER(emp_no) = ?', (str(auth_emp_no).upper(),)).fetchone()
+        if ar:
+            auth_role = ar['hierarchy_role'] if isinstance(ar, dict) else ar[0]
+    if not is_tps_admin_user(auth_role, auth_emp_no):
+        conn.close()
+        return jsonify({"success": False, "error": "Access Denied"}), 403
+
+    batch = _get_batch_row(cursor, batch_identifier)
+    if not batch:
+        conn.close()
+        return jsonify({"success": False, "error": "Batch not found"}), 404
+
+    members = cursor.execute(
+        '''SELECT be.emp_id, be.emp_no, be.emp_name, be.working_area, e.email
+           FROM batch_enrollments be
+           LEFT JOIN employees e ON (be.emp_id = e.id OR UPPER(be.emp_no) = UPPER(e.emp_no))
+           WHERE be.batch_id = ? OR be.batch_code = ?''',
+        (batch['id'], batch['batch_code'])
+    ).fetchall()
+    mail_result = send_batch_schedule_emails(conn, batch, members, mail_type='batch_scheduled')
+    conn.close()
+    return jsonify({
+        "success": True,
+        "mail_result": mail_result,
+        "message": mail_result.get('message')
+    })
 
 @batches_kaizen_bp.route('/api/training_batches/<batch_identifier>/certify', methods=['POST'])
 def certify_batch_members(batch_identifier):

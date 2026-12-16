@@ -93,3 +93,17 @@ POSTGRES_DB = os.environ.get("POSTGRES_DB", "").strip()
 POSTGRES_USER = os.environ.get("POSTGRES_USER", "").strip()
 POSTGRES_PASSWORD = os.environ.get("POSTGRES_PASSWORD", "").strip()
 REQUIRE_POSTGRES = os.environ.get("REQUIRE_POSTGRES", "false").lower() in ("true", "1", "yes")
+
+# ==============================================================================
+# 5. SMTP EMAIL NOTIFICATION SETTINGS
+# ==============================================================================
+SMTP_ENABLED = os.environ.get("SMTP_ENABLED", "true").lower() in ("true", "1", "yes")
+SMTP_HOST = os.environ.get("SMTP_HOST", "").strip()
+SMTP_PORT = int(os.environ.get("SMTP_PORT", "587") or 587)
+SMTP_USE_TLS = os.environ.get("SMTP_USE_TLS", "true").lower() in ("true", "1", "yes")
+SMTP_USE_SSL = os.environ.get("SMTP_USE_SSL", "false").lower() in ("true", "1", "yes")
+SMTP_USER = os.environ.get("SMTP_USER", "").strip()
+SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "").strip()
+SMTP_FROM_EMAIL = os.environ.get("SMTP_FROM_EMAIL", "").strip() or SMTP_USER or "tps-portal@tiei.toyota-industries.com"
+SMTP_FROM_NAME = os.environ.get("SMTP_FROM_NAME", "TIEI TPS Competency Portal").strip()
+SMTP_TIMEOUT = int(os.environ.get("SMTP_TIMEOUT", "15") or 15)
