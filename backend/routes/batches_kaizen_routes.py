@@ -446,15 +446,16 @@ def delete_training_batch(batch_identifier):
     conn = get_db()
     ensure_app_schema(conn)
     cursor = conn.cursor()
-    auth_role = request.headers.get('X-User-Role')
-    auth_emp_no = request.headers.get('X-User-Emp-No')
+    data = request.get_json(silent=True) or {}
+    auth_role = request.headers.get('X-User-Role') or data.get('user_role') or request.args.get('user_role')
+    auth_emp_no = request.headers.get('X-User-Emp-No') or data.get('user_emp_no') or request.args.get('user_emp_no')
     if auth_emp_no:
         ar = cursor.execute('SELECT hierarchy_role FROM employees WHERE UPPER(emp_no) = ?', (str(auth_emp_no).upper(),)).fetchone()
         if ar:
             auth_role = ar['hierarchy_role'] if isinstance(ar, dict) else ar[0]
     if not is_tps_admin_user(auth_role, auth_emp_no):
         conn.close()
-        return jsonify({"success": False, "error": "Access Denied: Only Admin can delete batches."}), 403
+        return jsonify({"success": False, "error": "Access Denied: Only TPS Trainer or TPS Coordinator can delete batches."}), 403
 
     batch = _get_batch_row(cursor, batch_identifier)
     if not batch:

@@ -4175,8 +4175,8 @@
       let list = batchesData || [];
       if (currentBatchCatFilter !== 'ALL') list = list.filter(b => (b.category || 'TPS Basics') === currentBatchCatFilter);
 
+      const isAdmin = isAdminUser(currentUser);
       if (!list.length) {
-        const isAdmin = isAdminUser(currentUser);
         grid.innerHTML = `<div class="col-span-full ent-card p-10 text-center space-y-2"><i class="fa-regular fa-calendar text-3xl text-[#CBD5E1]"></i><div class="font-semibold text-[#14243A] text-base">No training batches scheduled</div><p class="text-xs text-[#64748B]">${isAdmin ? 'Use "Schedule Training Batch" above to create a session.' : 'Scheduled batches will appear here.'}</p></div>`;
         return;
       }
@@ -4188,6 +4188,7 @@
           : '<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-[#E6F7F5] text-[#009D91] border border-teal-200">TPS Basics (AE/TL)</span>';
         const accentColor = isAdv ? 'border-t-4 border-t-[#F58220]' : 'border-t-4 border-t-[#009D91]';
         const timeStr = (b.start_time || '09:00') + (b.end_time ? ' - ' + b.end_time : '');
+        const safeCodeJs = String(b.batch_code || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
         return `
           <div class="ent-card ${accentColor} p-4 sm:p-5 flex flex-col justify-between space-y-3">
             <div class="space-y-2">
@@ -4208,7 +4209,10 @@
                 <span class="text-[#64748B]">${b.enrolled_count || 0} / ${b.capacity || 25} Enrolled</span>
                 <span class="text-[#10B981]">${b.certified_count || 0} Certified</span>
               </div>
-              <button onclick="openBatchDetailsModal('${b.batch_code}')" class="w-full py-2 px-3 bg-[#006BB6] hover:bg-[#0878CD] text-white rounded-lg text-xs font-semibold transition">Manage &amp; View Trainees</button>
+              <div class="flex items-center gap-2">
+                <button onclick="openBatchDetailsModal('${safeCodeJs}')" class="flex-1 py-2 px-3 bg-[#006BB6] hover:bg-[#0878CD] text-white rounded-lg text-xs font-semibold transition">${isAdmin ? 'Manage &amp; View Trainees' : 'View Batch Details'}</button>
+                ${isAdmin ? `<button type="button" onclick="deleteBatchByCode('${safeCodeJs}')" class="py-2 px-3 bg-red-50 hover:bg-red-100 text-[#DC2626] border border-red-200 rounded-lg text-xs font-semibold transition flex items-center justify-center gap-1.5" title="Delete Training Batch"><i class="fa-solid fa-trash-can"></i><span>Delete</span></button>` : ''}
+              </div>
             </div>
           </div>
         `;
@@ -4515,12 +4519,40 @@
       }
     }
 
+    async function _executeDeleteBatch(batchCode, fromModal = false) {
+      if (!isAdminUser(currentUser)) {
+        alert('Access Denied: Only TPS Trainer or TPS Coordinator can delete batches.');
+        return;
+      }
+      if (!batchCode || !confirm(`Delete training batch ${batchCode}?`)) return;
+      try {
+        const res = await fetch(`/api/training_batches/${encodeURIComponent(batchCode)}`, {
+          method: 'DELETE',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-User-Role': currentUser.hierarchy_role,
+            'X-User-Emp-No': currentUser.emp_no
+          }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) throw new Error(data.error || 'Failed to delete training batch');
+        if (fromModal) closeBatchDetailsModal();
+        if (currentBatchCode === batchCode) currentBatchCode = '';
+        await fetchBatches();
+        await fetchStats(currentUser.emp_no);
+        await fetchEmployees(currentUser.emp_no);
+      } catch (err) {
+        alert('Error: ' + err.message);
+      }
+    }
+
+    async function deleteBatchByCode(batchCode) {
+      await _executeDeleteBatch(batchCode, false);
+    }
+
     async function deleteCurrentBatch() {
-      if (!currentOpenedBatch || !confirm(`Delete batch ${currentOpenedBatch.batch_code}?`)) return;
-      const res = await fetch(`/api/training_batches/${currentOpenedBatch.batch_code}`, {
-        method: 'DELETE', headers: { 'X-User-Role': currentUser.hierarchy_role, 'X-User-Emp-No': currentUser.emp_no }
-      });
-      if (res.ok) { closeBatchDetailsModal(); currentBatchCode = ''; await fetchBatches(); await fetchStats(currentUser.emp_no); }
+      if (!currentOpenedBatch) return;
+      await _executeDeleteBatch(currentOpenedBatch.batch_code, true);
     }
 
     // ==========================================
