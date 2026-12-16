@@ -44,7 +44,7 @@ def is_emp_advance_certified(emp):
     role = emp.get('hierarchy_role')
     if int(emp.get('tps_advance_certified') or 0) == 1:
         return True
-    return role in TPS_ADVANCE_ROLES and (int(emp.get('champion_certified') or 0) == 1 or int(emp.get('practitioner_certified') or 0) == 1 or int(emp.get('current_level') or 1) >= 2)
+    return role in TPS_ADVANCE_ROLES and (int(emp.get('champion_certified') or 0) == 1 or int(emp.get('current_level') or 1) >= 3)
 
 PLANT_MAP_ZONES = [
     {"zone_id": "TNGA_ASSY", "label": "TNGA ASSY", "sub_label": "TNGA Assy 1, 2, 3 & TNGA Line Supply"},
@@ -208,4 +208,176 @@ HIERARCHY_CONFIG = [
         "color": "amber", "badge_bg": "bg-[#EA7625]"
     }
 ]
+
+# Full 1-17 TPS Journey Stages (1-10 Basic Level, 11-17 Advance Level)
+TPS_BASIC_STAGE_MAX = 10
+TPS_TOTAL_STAGES = 17
+TPS_JOURNEY_STAGES = [
+    {"stage": 1,  "level": "Basic",   "title": "Training"},
+    {"stage": 2,  "level": "Basic",   "title": "Study Process"},
+    {"stage": 3,  "level": "Basic",   "title": "Prioritise Komarigoto"},
+    {"stage": 4,  "level": "Basic",   "title": "Analyse & Countermeasure"},
+    {"stage": 5,  "level": "Basic",   "title": "Implement & Standardise"},
+    {"stage": 6,  "level": "Basic",   "title": "TPS Board Preparation"},
+    {"stage": 7,  "level": "Basic",   "title": "Sup / Mgr Review"},
+    {"stage": 8,  "level": "Basic",   "title": "Trainer Review"},
+    {"stage": 9,  "level": "Basic",   "title": "Top Management Presentation"},
+    {"stage": 10, "level": "Basic",   "title": "Certification (TPS Practitioner)"},
+    {"stage": 11, "level": "Advance", "title": "Jishuken 1"},
+    {"stage": 12, "level": "Advance", "title": "Jishuken 2"},
+    {"stage": 13, "level": "Advance", "title": "Jishuken Board Presentation"},
+    {"stage": 14, "level": "Advance", "title": "Supervisor / Manager Presentation"},
+    {"stage": 15, "level": "Advance", "title": "Trainer Review"},
+    {"stage": 16, "level": "Advance", "title": "Top Management Presentation"},
+    {"stage": 17, "level": "Advance", "title": "TPS Champion Certificate"},
+]
+TPS_STAGE_TITLE_MAP = {s["stage"]: s["title"] for s in TPS_JOURNEY_STAGES}
+
+
+def get_tps_stage_label(stage_num):
+    n = int(stage_num or 0)
+    if n <= 0:
+        return "Not Started"
+    title = TPS_STAGE_TITLE_MAP.get(n)
+    return f"{n}. {title}" if title else f"Stage {n}"
+
+
+def compute_effective_tps_stage(emp, enroll_stage=0):
+    """
+    Resolves an associate's effective TPS stage (0..17):
+    - Advance certified -> 17
+    - Basic certified -> at least 10 (preserves 11..17 if manually advanced)
+    - Otherwise -> max of stored tps_stage, batch completion stage (>=1 when training finished), or training_status >= 2 -> 1
+    """
+    db_stage = max(0, min(TPS_TOTAL_STAGES, int(emp.get('tps_stage') or 0)))
+    if is_emp_advance_certified(emp):
+        return TPS_TOTAL_STAGES
+    if is_emp_basic_certified(emp):
+        return max(db_stage, TPS_BASIC_STAGE_MAX)
+    eff = max(db_stage, int(enroll_stage or 0))
+    if eff == 0 and int(emp.get('training_status') or 0) >= 2:
+        eff = 1
+    return max(0, min(TPS_TOTAL_STAGES, eff))
+
+
+def sync_completed_training_stages(conn):
+    """
+    Automatically marks Stage 1 (Training) completed in employees.tps_stage & training_status=2
+    for any associate enrolled in a training batch whose scheduled training period has ended.
+    Does not downgrade employees already at Stage >= 2, and leaves future batches untouched.
+    """
+    from datetime import datetime
+    try:
+        now = datetime.now()
+        today_str = now.strftime('%Y-%m-%d')
+        now_hhmm = now.strftime('%H:%M')
+        cursor = conn.cursor()
+
+        batches = cursor.execute(
+            "SELECT id, batch_code, start_date, end_date, end_time, status FROM training_batches"
+        ).fetchall()
+        completed_batch_ids = []
+        completed_batch_codes = []
+        batches_to_mark_done = []
+
+        for br in batches:
+            b = dict(br)
+            b_status = str(b.get('status') or '').strip()
+            eff_end = str(b.get('end_date') or b.get('start_date') or '').strip()[:10]
+            eff_end_time = str(b.get('end_time') or '17:00').strip()[:5]
+            period_ended = False
+            if b_status.lower() == 'completed':
+                period_ended = True
+            elif eff_end:
+                if eff_end < today_str:
+                    period_ended = True
+                elif eff_end == today_str and now_hhmm >= eff_end_time:
+                    period_ended = True
+
+            if period_ended:
+                if b.get('id') is not None:
+                    completed_batch_ids.append(b['id'])
+                if b.get('batch_code'):
+                    completed_batch_codes.append(b['batch_code'])
+                if b_status.lower() == 'scheduled' and eff_end and eff_end < today_str:
+                    batches_to_mark_done.append(b['id'])
+
+        if not completed_batch_ids and not completed_batch_codes:
+            return
+
+        changed = False
+        for bid in batches_to_mark_done:
+            cursor.execute("UPDATE training_batches SET status = 'Completed' WHERE id = ?", (bid,))
+            changed = True
+
+        clauses = []
+        params = []
+        if completed_batch_ids:
+            ph_id = ','.join(['?'] * len(completed_batch_ids))
+            clauses.append(f"be.batch_id IN ({ph_id})")
+            params.extend(completed_batch_ids)
+        if completed_batch_codes:
+            ph_cd = ','.join(['?'] * len(completed_batch_codes))
+            clauses.append(f"be.batch_code IN ({ph_cd})")
+            params.extend(completed_batch_codes)
+
+        where_batches = " OR ".join(clauses)
+        enrolls = cursor.execute(
+            f"""SELECT be.id AS be_id, be.emp_id, UPPER(COALESCE(be.emp_no, '')) AS emp_no,
+                       COALESCE(be.completion_status, '') AS completion_status
+                FROM batch_enrollments be
+                WHERE ({where_batches})""",
+            params
+        ).fetchall()
+
+        emp_ids_done = set()
+        emp_nos_done = set()
+        for er in enrolls:
+            ed = dict(er)
+            cst = ed['completion_status'].strip().lower()
+            if cst in ('dropped', 'cancelled'):
+                continue
+            if cst in ('', 'enrolled'):
+                cursor.execute(
+                    "UPDATE batch_enrollments SET completion_status = 'Training Completed' WHERE id = ?",
+                    (ed['be_id'],)
+                )
+                changed = True
+            if ed.get('emp_id'):
+                emp_ids_done.add(ed['emp_id'])
+            if ed.get('emp_no'):
+                emp_nos_done.add(ed['emp_no'])
+
+        if emp_ids_done:
+            id_list = list(emp_ids_done)
+            ph_e = ','.join(['?'] * len(id_list))
+            cursor.execute(
+                f"""UPDATE employees
+                    SET training_status = CASE WHEN COALESCE(training_status, 0) < 2 THEN 2 ELSE training_status END,
+                        tps_stage = CASE WHEN COALESCE(tps_stage, 0) < 1 THEN 1 ELSE tps_stage END
+                    WHERE id IN ({ph_e})
+                      AND (COALESCE(training_status, 0) < 2 OR COALESCE(tps_stage, 0) < 1)""",
+                id_list
+            )
+            changed = True
+        if emp_nos_done:
+            no_list = list(emp_nos_done)
+            ph_n = ','.join(['?'] * len(no_list))
+            cursor.execute(
+                f"""UPDATE employees
+                    SET training_status = CASE WHEN COALESCE(training_status, 0) < 2 THEN 2 ELSE training_status END,
+                        tps_stage = CASE WHEN COALESCE(tps_stage, 0) < 1 THEN 1 ELSE tps_stage END
+                    WHERE UPPER(emp_no) IN ({ph_n})
+                      AND (COALESCE(training_status, 0) < 2 OR COALESCE(tps_stage, 0) < 1)""",
+                no_list
+            )
+            changed = True
+
+        if changed:
+            conn.commit()
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
 

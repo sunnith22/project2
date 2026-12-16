@@ -848,7 +848,7 @@ def certify_batch_members(batch_identifier):
 
         if category == 'TPS Advance':
             cursor.execute(
-                'UPDATE employees SET tps_advance_certified = 1, champion_certified = 1, current_level = 3, target_level = 4, training_status = 2, tps_stage = 10 WHERE id = ?',
+                'UPDATE employees SET tps_advance_certified = 1, champion_certified = 1, current_level = 3, target_level = 4, training_status = 2, tps_stage = 17 WHERE id = ?',
                 (eid,)
             )
         else:

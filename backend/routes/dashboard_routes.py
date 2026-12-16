@@ -24,6 +24,8 @@ from core import (
     TPS_BASIC_ROLES, TPS_ADVANCE_ROLES, TPS_ELIGIBLE_ROLES,
     ADMIN_ROLES, ADMIN_EMP_NOS, is_tps_admin_user,
     is_emp_basic_certified, is_emp_advance_certified,
+    TPS_JOURNEY_STAGES, TPS_BASIC_STAGE_MAX, TPS_TOTAL_STAGES,
+    get_tps_stage_label, compute_effective_tps_stage, sync_completed_training_stages,
     PLANT_MAP_ZONES, map_working_area_to_zone,
     DEPT_GROUPS, map_working_area_to_dept_group,
     get_subordinate_emp_nos, KVP_MASTER, HIERARCHY_CONFIG
@@ -39,6 +41,7 @@ def get_stats():
     dept_filter_up = dept_filter.upper() if dept_filter and dept_filter.upper() != 'ALL' else ''
     conn = get_db()
     ensure_app_schema(conn)
+    sync_completed_training_stages(conn)
     cursor = conn.cursor()
 
     can_view_graphs = True
@@ -545,6 +548,7 @@ def get_plant_map_zone_drilldown(zone_id):
 
     conn = get_db()
     ensure_app_schema(conn)
+    sync_completed_training_stages(conn)
     cursor = conn.cursor()
 
     allowed_emp_nos = None
@@ -830,12 +834,44 @@ def manage_department_nominations():
 def check_promotion_readiness(emp_id):
     import math
     conn = get_db()
+    ensure_app_schema(conn)
+    sync_completed_training_stages(conn)
     cursor = conn.cursor()
     emp = cursor.execute('SELECT * FROM employees WHERE id = ?', (emp_id,)).fetchone()
     if not emp:
         conn.close()
         return jsonify({"error": "Not found"}), 404
     emp = dict(emp)
+
+    # Effective TPS Journey Stage (1-10 Basic, 11-17 Advance) + uploaded PDF proofs
+    eff_stage = compute_effective_tps_stage(emp)
+    stage_label = get_tps_stage_label(eff_stage)
+    ev_rows = cursor.execute(
+        'SELECT id, step_num, step_title, filename, file_url, file_size, uploaded_at, remarks FROM step_evidence WHERE emp_id = ? ORDER BY id DESC',
+        (emp_id,)
+    ).fetchall()
+    proofs_by_stage = {}
+    for evr in ev_rows:
+        evd = dict(evr)
+        proofs_by_stage.setdefault(int(evd.get('step_num') or 0), []).append(evd)
+
+    basic_stages = []
+    advance_stages = []
+    for st in TPS_JOURNEY_STAGES:
+        snum = st['stage']
+        item = {
+            "stage": snum,
+            "level": st['level'],
+            "title": st['title'],
+            "label": f"{snum}. {st['title']}",
+            "completed": eff_stage >= snum,
+            "current": (eff_stage + 1) == snum,
+            "proofs": proofs_by_stage.get(snum, [])
+        }
+        if st['level'] == 'Basic':
+            basic_stages.append(item)
+        else:
+            advance_stages.append(item)
 
     # Sync Kaizen metrics directly from kaizen_requests (supports APPVD & 50% of proposed rule)
     eno = str(emp.get('emp_no') or '').strip().upper()
@@ -941,6 +977,17 @@ def check_promotion_readiness(emp_id):
         "target_level": target_level,
         "eligibility_status": eligibility,
         "status_color": status_color,
+        "effective_stage": eff_stage,
+        "stage_label": stage_label,
+        "basic_stages": basic_stages,
+        "advance_stages": advance_stages,
+        "kaizen_summary": {
+            "proposed": proposed_count,
+            "approved": appvd_count,
+            "required": req_kaizens,
+            "pct": pct_appvd,
+            "met": met_kaizens
+        },
         "gaps": gaps
     })
 

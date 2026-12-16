@@ -25,6 +25,8 @@ from core import (
     TPS_BASIC_ROLES, TPS_ADVANCE_ROLES, TPS_ELIGIBLE_ROLES,
     ADMIN_ROLES, ADMIN_EMP_NOS, is_tps_admin_user,
     is_emp_basic_certified, is_emp_advance_certified,
+    TPS_JOURNEY_STAGES, TPS_BASIC_STAGE_MAX, TPS_TOTAL_STAGES,
+    get_tps_stage_label, compute_effective_tps_stage, sync_completed_training_stages,
     PLANT_MAP_ZONES, map_working_area_to_zone,
     DEPT_GROUPS, map_working_area_to_dept_group,
     get_subordinate_emp_nos, KVP_MASTER, HIERARCHY_CONFIG
@@ -46,6 +48,7 @@ def get_employees():
 
     conn = get_db()
     ensure_app_schema(conn)
+    sync_completed_training_stages(conn)
     cursor = conn.cursor()
 
     allowed_emp_nos = None
@@ -123,28 +126,41 @@ def get_employees():
                     cur[1] += 1
                 cur[2] += pts
 
-    # Batch enrollment stage fallback map
+    # Batch enrollment stage fallback map (Stages 1-17)
     enroll_stage_by_eno = {}
     try:
-        be_rows = cursor.execute("SELECT UPPER(COALESCE(emp_no, '')) AS emp_no, completion_status FROM batch_enrollments").fetchall()
+        be_rows = cursor.execute("SELECT UPPER(COALESCE(emp_no, '')) AS emp_no, COALESCE(category, '') AS category, completion_status FROM batch_enrollments").fetchall()
         for br in be_rows:
             bd = dict(br)
             eno_b = (bd.get('emp_no') or '').strip().upper()
             st_txt = str(bd.get('completion_status') or '').strip()
+            cat_b = str(bd.get('category') or '').strip()
             if not eno_b:
                 continue
             stg = 0
             m_stg = re.search(r'stage\s*(\d+)', st_txt, re.IGNORECASE)
             if m_stg:
-                stg = max(1, min(10, int(m_stg.group(1))))
+                stg = max(1, min(TPS_TOTAL_STAGES, int(m_stg.group(1))))
             elif st_txt.lower() in ('certified', 'completed'):
-                stg = 10
+                stg = TPS_TOTAL_STAGES if cat_b == 'TPS Advance' else TPS_BASIC_STAGE_MAX
             elif 'training completed' in st_txt.lower():
-                stg = 2
-            elif st_txt:
                 stg = 1
             if stg > enroll_stage_by_eno.get(eno_b, 0):
                 enroll_stage_by_eno[eno_b] = stg
+    except Exception:
+        pass
+
+    # Stage proof PDF map by emp_id
+    proofs_by_emp = {}
+    try:
+        ev_rows = cursor.execute(
+            'SELECT id, emp_id, step_num, step_title, filename, file_url, file_size, uploaded_at, remarks FROM step_evidence ORDER BY id DESC'
+        ).fetchall()
+        for evr in ev_rows:
+            evd = dict(evr)
+            eid_p = evd.get('emp_id')
+            if eid_p is not None:
+                proofs_by_emp.setdefault(eid_p, []).append(evd)
     except Exception:
         pass
 
@@ -162,23 +178,10 @@ def get_employees():
             e['total_kaizen_points'] = 0
             e['avg_kaizen_points'] = 0.0
 
-        # Resolve TPS stage (1-10, or 0 if not started)
-        if is_emp_basic_certified(e) or is_emp_advance_certified(e):
-            e['tps_stage'] = 10
-        else:
-            db_stage = int(e.get('tps_stage') or 0)
-            if db_stage > 0:
-                e['tps_stage'] = max(1, min(10, db_stage))
-            else:
-                be_stg = enroll_stage_by_eno.get(eno, 0)
-                if be_stg > 0:
-                    e['tps_stage'] = be_stg
-                elif int(e.get('training_status') or 0) >= 2:
-                    e['tps_stage'] = 2
-                elif int(e.get('training_status') or 0) == 1:
-                    e['tps_stage'] = 1
-                else:
-                    e['tps_stage'] = 0
+        eff_stage = compute_effective_tps_stage(e, enroll_stage=enroll_stage_by_eno.get(eno, 0))
+        e['tps_stage'] = eff_stage
+        e['tps_stage_label'] = get_tps_stage_label(eff_stage)
+        e['stage_proofs'] = proofs_by_emp.get(e['id'], [])
 
     conn.close()
     return jsonify(emps)
@@ -246,14 +249,15 @@ def update_journey(emp_id):
 
     conn = get_db()
     ensure_app_schema(conn)
+    sync_completed_training_stages(conn)
     cursor = conn.cursor()
     if field == 'tps_stage':
         try:
-            stage_val = max(0, min(10, int(val)))
+            stage_val = max(0, min(TPS_TOTAL_STAGES, int(val)))
         except (TypeError, ValueError):
             conn.close()
-            return jsonify({"error": "tps_stage must be an integer between 0 and 10"}), 400
-        trn_val = 2 if stage_val >= 2 else (1 if stage_val == 1 else 0)
+            return jsonify({"error": f"tps_stage must be an integer between 0 and {TPS_TOTAL_STAGES}"}), 400
+        trn_val = 2 if stage_val >= 1 else 0
         cursor.execute('UPDATE employees SET tps_stage = ?, training_status = ? WHERE id = ?', (stage_val, trn_val, emp_id))
     else:
         cursor.execute(f'UPDATE employees SET {field} = ? WHERE id = ?', (val, emp_id))
@@ -270,13 +274,161 @@ def update_journey(emp_id):
 
     conn.commit()
     updated_emp = cursor.execute(
-    'SELECT * FROM employees WHERE id = ?',
-    (emp_id,)
+        'SELECT * FROM employees WHERE id = ?',
+        (emp_id,)
     ).fetchone()
-    
+    conn.close()
     if not updated_emp:
         return jsonify({"error": "Employee not found"}), 404
     return jsonify(dict(updated_emp))
+
+
+@employees_bp.route('/api/employees/<int:emp_id>/stage_update', methods=['POST'])
+def update_employee_stage_with_proof(emp_id):
+    """
+    Manual Skill Matrix stage update restricted to Trainer & TPS Coordinator ONLY,
+    requiring a mandatory .pdf proof upload stored in step_evidence.
+    """
+    conn = get_db()
+    ensure_app_schema(conn)
+    cursor = conn.cursor()
+
+    auth_role = request.headers.get('X-User-Role') or request.form.get('user_role')
+    auth_emp_no = request.headers.get('X-User-Emp-No') or request.form.get('user_emp_no')
+    admin_name = 'TPS Coordinator'
+    if auth_emp_no:
+        ar = cursor.execute(
+            'SELECT name, hierarchy_role FROM employees WHERE UPPER(emp_no) = ?',
+            (str(auth_emp_no).strip().upper(),)
+        ).fetchone()
+        if ar:
+            admin_name = ar['name'] if isinstance(ar, dict) else ar[0]
+            auth_role = ar['hierarchy_role'] if isinstance(ar, dict) else ar[1]
+
+    if not is_tps_admin_user(auth_role, auth_emp_no):
+        conn.close()
+        return jsonify({"success": False, "error": "Access Denied: Only TPS Trainer or TPS Coordinator can manually update stages."}), 403
+
+    emp_row = cursor.execute('SELECT * FROM employees WHERE id = ?', (emp_id,)).fetchone()
+    if not emp_row:
+        conn.close()
+        return jsonify({"success": False, "error": "Employee not found"}), 404
+    emp_d = dict(emp_row)
+
+    try:
+        stage_val = int(request.form.get('tps_stage'))
+        if stage_val < 0 or stage_val > TPS_TOTAL_STAGES:
+            raise ValueError()
+    except (TypeError, ValueError):
+        conn.close()
+        return jsonify({"success": False, "error": f"tps_stage must be an integer between 0 and {TPS_TOTAL_STAGES}."}), 400
+
+    file = request.files.get('file')
+    if not file or not file.filename:
+        conn.close()
+        return jsonify({"success": False, "error": "Mandatory PDF upload is required to update employee stage."}), 400
+
+    orig_filename = os.path.basename(file.filename).strip()
+    if not orig_filename.lower().endswith('.pdf'):
+        conn.close()
+        return jsonify({"success": False, "error": "Only .pdf files are allowed for stage verification proof."}), 400
+
+    file_bytes = file.read()
+    if not file_bytes or not file_bytes[:8].lstrip().startswith(b'%PDF'):
+        conn.close()
+        return jsonify({"success": False, "error": "Uploaded file must be a valid non-empty PDF document."}), 400
+
+    safe_base = re.sub(r'[^A-Za-z0-9._-]+', '_', orig_filename)
+    ts_tag = datetime.now().strftime('%Y%m%d_%H%M%S')
+    stored_filename = f"emp{emp_id}_stage{stage_val}_{ts_tag}_{safe_base}"
+    save_path = os.path.join(current_app.config['UPLOAD_FOLDER'], stored_filename)
+    with open(save_path, 'wb') as out_f:
+        out_f.write(file_bytes)
+
+    file_url = f'/static/uploads/{stored_filename}'
+    file_size = f"{round(len(file_bytes) / 1024, 1)} KB"
+    now_iso = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    stage_title = get_tps_stage_label(stage_val)
+    remarks_raw = str(request.form.get('remarks') or '').strip()
+    remarks_full = f"{remarks_raw} (Updated by {admin_name})".strip() if remarks_raw else f"Updated by {admin_name}"
+
+    cursor.execute('''
+        INSERT INTO step_evidence (emp_id, step_num, step_title, filename, file_url, file_size, uploaded_at, remarks)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ''', (emp_id, stage_val, stage_title, orig_filename, file_url, file_size, now_iso, remarks_full))
+
+    trn_val = 2 if stage_val >= 1 else 0
+    role = emp_d.get('hierarchy_role')
+    is_adv_role = role in TPS_ADVANCE_ROLES
+
+    if stage_val >= TPS_TOTAL_STAGES:
+        cursor.execute(
+            '''UPDATE employees
+               SET tps_stage = ?, training_status = 2,
+                   tps_advance_certified = 1, champion_certified = 1,
+                   current_level = 3, target_level = 4
+               WHERE id = ?''',
+            (TPS_TOTAL_STAGES, emp_id)
+        )
+    elif stage_val >= TPS_BASIC_STAGE_MAX:
+        if is_adv_role:
+            cursor.execute(
+                '''UPDATE employees
+                   SET tps_stage = ?, training_status = 2,
+                       practitioner_certified = 1,
+                       tps_advance_certified = 0, champion_certified = 0,
+                       current_level = 2, target_level = 3
+                   WHERE id = ?''',
+                (stage_val, emp_id)
+            )
+        else:
+            cursor.execute(
+                '''UPDATE employees
+                   SET tps_stage = ?, training_status = 2,
+                       tps_basic_certified = 1, practitioner_certified = 1,
+                       current_level = 2, target_level = 3
+                   WHERE id = ?''',
+                (stage_val, emp_id)
+            )
+    else:
+        cursor.execute(
+            '''UPDATE employees
+               SET tps_stage = ?, training_status = ?,
+                   tps_basic_certified = 0, practitioner_certified = 0,
+                   tps_advance_certified = 0, champion_certified = 0,
+                   current_level = 1
+               WHERE id = ?''',
+            (stage_val, trn_val, emp_id)
+        )
+
+    conn.commit()
+    updated_emp = dict(cursor.execute('SELECT * FROM employees WHERE id = ?', (emp_id,)).fetchone())
+    proofs = [
+        dict(r) for r in cursor.execute(
+            'SELECT id, emp_id, step_num, step_title, filename, file_url, file_size, uploaded_at, remarks FROM step_evidence WHERE emp_id = ? ORDER BY id DESC',
+            (emp_id,)
+        ).fetchall()
+    ]
+    conn.close()
+
+    updated_emp['tps_stage'] = compute_effective_tps_stage(updated_emp)
+    updated_emp['tps_stage_label'] = get_tps_stage_label(updated_emp['tps_stage'])
+    updated_emp['stage_proofs'] = proofs
+
+    return jsonify({
+        "success": True,
+        "employee": updated_emp,
+        "evidence": {
+            "step_num": stage_val,
+            "step_title": stage_title,
+            "filename": orig_filename,
+            "file_url": file_url,
+            "file_size": file_size,
+            "uploaded_at": now_iso,
+            "remarks": remarks_full
+        },
+        "message": f"Updated {updated_emp['name']} to {stage_title} with PDF proof ({orig_filename})."
+    })
 
 @employees_bp.route('/api/profile/avatar', methods=['POST', 'DELETE'])
 @employees_bp.route('/api/employees/<emp_identifier>/avatar', methods=['POST', 'DELETE'])
@@ -494,6 +646,7 @@ def issue_certification():
 
     conn = get_db()
     ensure_app_schema(conn)
+    sync_completed_training_stages(conn)
     cursor = conn.cursor()
     emp = cursor.execute('SELECT * FROM employees WHERE id = ?', (emp_id,)).fetchone()
     if not emp:
@@ -516,7 +669,7 @@ def issue_certification():
 
     if category == 'TPS Advance':
         cursor.execute(
-            'UPDATE employees SET tps_advance_certified = 1, champion_certified = 1, current_level = 3, target_level = 4, training_status = 2, tps_stage = 10 WHERE id = ?',
+            'UPDATE employees SET tps_advance_certified = 1, champion_certified = 1, current_level = 3, target_level = 4, training_status = 2, tps_stage = 17 WHERE id = ?',
             (emp_id,)
         )
     else:
