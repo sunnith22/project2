@@ -252,6 +252,8 @@ def ensure_app_schema(conn):
     batch_cols = _list_columns(conn, 'training_batches')
     for col, col_def in [
         ('batch_name', 'TEXT'),
+        ('level_name', 'TEXT'),
+        ('module_name', 'TEXT'),
         ('category', "TEXT DEFAULT 'TPS Basics'"),
         ('start_time', "TEXT DEFAULT '09:00'"),
         ('end_time', "TEXT DEFAULT '17:00'"),
@@ -304,13 +306,14 @@ def ensure_app_schema(conn):
             },
             'employees': {'name', 'working_area', 'designation', 'boss_name', 'email', 'dept_code'},
             'komarigoto': {'challenge', 'category', 'kaizen_control_no'},
-            'batch_enrollments': {'emp_name', 'working_area', 'completion_status'}
+            'batch_enrollments': {'emp_name', 'working_area', 'completion_status'},
+            'training_batches': {'batch_name', 'level_name', 'module_name', 'venue', 'trainer_name', 'created_by'}
         }
         try:
             varchar_rows = cursor.execute(
                 "SELECT table_name, column_name FROM information_schema.columns "
                 "WHERE table_schema = 'public' AND data_type = 'character varying' "
-                "AND table_name IN ('kaizen_requests', 'employees', 'komarigoto', 'batch_enrollments')"
+                "AND table_name IN ('kaizen_requests', 'employees', 'komarigoto', 'batch_enrollments', 'training_batches')"
             ).fetchall()
             for vr in varchar_rows:
                 t_name = vr['table_name'] if isinstance(vr, dict) else vr[0]
@@ -324,6 +327,24 @@ def ensure_app_schema(conn):
                 conn.rollback()
             except Exception:
                 pass
+
+        # Keep PostgreSQL SERIAL sequences in sync with existing max(id)
+        for seq_tbl in (
+            'employees', 'training_batches', 'batch_enrollments',
+            'training_attendance', 'department_nominations', 'certifications',
+            'komarigoto', 'kaizen_requests', 'email_logs'
+        ):
+            try:
+                cursor.execute(
+                    f"SELECT setval(pg_get_serial_sequence('{seq_tbl}', 'id'), "
+                    f"COALESCE((SELECT MAX(id) FROM {seq_tbl}), 0) + 1, false)"
+                )
+                conn.commit()
+            except Exception:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
 
 def upgrade_and_seed_hierarchy(conn):
     """Ensures schema integrity and guarantees essential plant administration role exists."""

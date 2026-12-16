@@ -193,12 +193,13 @@ def create_tables(conn):
     CREATE TABLE IF NOT EXISTS training_batches (
         id SERIAL PRIMARY KEY,
         batch_code VARCHAR(100) UNIQUE,
-        batch_name VARCHAR(255),
-        level_name VARCHAR(100),
+        batch_name TEXT,
+        level_name TEXT,
+        module_name TEXT,
         start_date VARCHAR(50),
         end_date VARCHAR(50),
-        trainer_name VARCHAR(150),
-        venue VARCHAR(150),
+        trainer_name TEXT,
+        venue TEXT,
         status VARCHAR(50),
         capacity INTEGER DEFAULT 20,
         enrolled_count INTEGER DEFAULT 0

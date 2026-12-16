@@ -9,7 +9,8 @@ import threading
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config
-from flask import Flask
+from flask import Flask, jsonify, request
+from werkzeug.exceptions import HTTPException
 from core import TEMPLATE_DIR, STATIC_DIR, UPLOAD_FOLDER, UPLOAD_AVATAR_FOLDER, get_db
 from init_db import ensure_app_schema
 from emp_sync import (
@@ -33,6 +34,18 @@ app.register_blueprint(auth_bp)
 app.register_blueprint(dashboard_bp)
 app.register_blueprint(employees_bp)
 app.register_blueprint(batches_kaizen_bp)
+
+
+@app.errorhandler(Exception)
+def handle_api_exception(err):
+    if isinstance(err, HTTPException):
+        if request.path.startswith('/api/'):
+            return jsonify({"success": False, "error": err.description}), err.code
+        return err
+    app.logger.exception("Unhandled error on %s", request.path)
+    if request.path.startswith('/api/'):
+        return jsonify({"success": False, "error": str(err)}), 500
+    raise err
 
 # Ensure schema migrations apply cleanly at startup
 try:
