@@ -107,3 +107,4 @@ SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "").strip()
 SMTP_FROM_EMAIL = os.environ.get("SMTP_FROM_EMAIL", "").strip() or SMTP_USER or "tps-portal@tiei.toyota-industries.com"
 SMTP_FROM_NAME = os.environ.get("SMTP_FROM_NAME", "TIEI TPS Competency Portal").strip()
 SMTP_TIMEOUT = int(os.environ.get("SMTP_TIMEOUT", "15") or 15)
+EMAIL_FALLBACK_TO_BOSS = os.environ.get("EMAIL_FALLBACK_TO_BOSS", "true").lower() in ("true", "1", "yes")

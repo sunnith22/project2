@@ -1,6 +1,7 @@
 """
 TIEI TPS Competency Portal Email Notification Utility
 Sends HTML + plain-text SMTP notifications for training batch schedules and added sessions,
+falling back to the employee's reporting boss email ID when the employee has no registered email,
 and logs every notification attempt in the email_logs table (SQLite & PostgreSQL compatible).
 """
 
@@ -43,6 +44,70 @@ def _open_smtp_connection():
     return server
 
 
+def _lookup_employee_by_emp_no(cursor, emp_no):
+    eno = str(emp_no or "").strip().upper()
+    if not eno:
+        return None
+    candidates = [eno]
+    if eno.isdigit():
+        unpadded = eno.lstrip("0") or "0"
+        padded = eno.zfill(5)
+        for c in (unpadded, padded):
+            if c not in candidates:
+                candidates.append(c)
+    ph = ",".join(["?"] * len(candidates))
+    row = cursor.execute(
+        f"SELECT id, emp_no, name, email, reports_to_emp_no FROM employees WHERE UPPER(emp_no) IN ({ph}) LIMIT 1",
+        candidates,
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def _resolve_recipient_email(conn, member):
+    """
+    Resolves email recipient for a trainee:
+      1) Registered email in `employees.email`
+      2) Reporting boss's email via `reports_to_emp_no` if employee has no email
+    Returns (email_addr, routed_via, boss_name).
+    """
+    direct_email = str(member.get("email") or "").strip()
+    if direct_email and "@" in direct_email:
+        return direct_email, "employee", ""
+
+    cursor = conn.cursor()
+    emp_row = _lookup_employee_by_emp_no(cursor, member.get("emp_no"))
+    if emp_row:
+        own_email = str(emp_row.get("email") or "").strip()
+        if own_email and "@" in own_email:
+            return own_email, "employee", ""
+
+    if not getattr(config, "EMAIL_FALLBACK_TO_BOSS", True):
+        return "", "none", ""
+
+    visited = set()
+    emp_no_u = str(member.get("emp_no") or "").strip().upper()
+    if emp_no_u:
+        visited.add(emp_no_u)
+
+    cur_boss_no = str(
+        (emp_row.get("reports_to_emp_no") if emp_row else None)
+        or member.get("reports_to_emp_no")
+        or ""
+    ).strip().upper()
+
+    while cur_boss_no and cur_boss_no not in visited:
+        visited.add(cur_boss_no)
+        boss = _lookup_employee_by_emp_no(cursor, cur_boss_no)
+        if not boss:
+            break
+        b_email = str(boss.get("email") or "").strip()
+        if b_email and "@" in b_email:
+            return b_email, "boss", str(boss.get("name") or "Reporting Manager").strip()
+        cur_boss_no = str(boss.get("reports_to_emp_no") or "").strip().upper()
+
+    return "", "none", ""
+
+
 def _insert_email_log(conn, batch_code, emp_no, emp_name, recipient_email, mail_type, subject, status, error_message=""):
     try:
         now_iso = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -69,7 +134,7 @@ def _insert_email_log(conn, batch_code, emp_no, emp_name, recipient_email, mail_
         pass
 
 
-def _build_training_email(batch, member, mail_type="batch_scheduled", session_info=None):
+def _build_training_email(batch, member, mail_type="batch_scheduled", session_info=None, boss_name=""):
     emp_name = (member.get("name") or member.get("emp_name") or "Associate").strip()
     emp_no = (member.get("emp_no") or "").strip()
     batch_code = (batch.get("batch_code") or "").strip()
@@ -83,6 +148,15 @@ def _build_training_email(batch, member, mail_type="batch_scheduled", session_in
     venue = (batch.get("venue") or "TBD").strip()
     trainer = (batch.get("trainer_name") or "TPS Trainer").strip()
 
+    is_boss_routed = bool(boss_name)
+    greeting_text = f"Dear {boss_name}," if is_boss_routed else f"Dear {emp_name} (#{emp_no}),"
+    boss_note = (
+        f"As {emp_name} (#{emp_no}) does not have a registered email ID, "
+        f"this training notification is routed to you as their reporting boss. Please inform {emp_name}."
+        if is_boss_routed
+        else ""
+    )
+
     if mail_type == "session_added" and session_info:
         s_date = (session_info.get("session_date") or "-").strip()
         s_start = (session_info.get("start_time") or start_time).strip()
@@ -90,8 +164,13 @@ def _build_training_email(batch, member, mail_type="batch_scheduled", session_in
         s_topic = (session_info.get("session_topic") or module_name).strip()
 
         subject = f"[TIEI TPS] New Training Session Added: {batch_name} ({s_date})"
-        intro = f"A new training session has been added for your {category} batch {batch_name} ({batch_code})."
+        intro = (
+            f"A new training session has been added for {emp_name} (#{emp_no}) in {category} batch {batch_name} ({batch_code})."
+            if is_boss_routed
+            else f"A new training session has been added for your {category} batch {batch_name} ({batch_code})."
+        )
         rows = [
+            ("Trainee", f"{emp_name} (#{emp_no})"),
             ("Batch", f"{batch_name} ({batch_code})"),
             ("Category", category),
             ("Session Date", s_date),
@@ -103,8 +182,13 @@ def _build_training_email(batch, member, mail_type="batch_scheduled", session_in
         ]
     else:
         subject = f"[TIEI TPS] Training Scheduled: {batch_name} ({start_date} to {end_date})"
-        intro = f"Your {category} training has been scheduled from {start_date} to {end_date}."
+        intro = (
+            f"{emp_name} (#{emp_no}) has been scheduled for {category} training from {start_date} to {end_date}."
+            if is_boss_routed
+            else f"Your {category} training has been scheduled from {start_date} to {end_date}."
+        )
         rows = [
+            ("Trainee", f"{emp_name} (#{emp_no})"),
             ("Batch", f"{batch_name} ({batch_code})"),
             ("Category", category),
             ("Module / Topic", module_name),
@@ -115,9 +199,10 @@ def _build_training_email(batch, member, mail_type="batch_scheduled", session_in
             ("Trainer", trainer),
         ]
 
-    text_lines = [
-        f"Dear {emp_name} (#{emp_no}),",
-        "",
+    text_lines = [greeting_text, ""]
+    if boss_note:
+        text_lines.extend([boss_note, ""])
+    text_lines.extend([
         intro,
         "",
         *[f"- {k}: {v}" for k, v in rows],
@@ -126,13 +211,23 @@ def _build_training_email(batch, member, mail_type="batch_scheduled", session_in
         "",
         "Regards,",
         "TIEI TPS Competency Portal",
-    ]
+    ])
     plain_body = "\n".join(text_lines)
 
     table_rows_html = "".join(
         f'<tr><td style="padding:7px 12px;border:1px solid #E2E8F0;font-weight:600;color:#14243A;background:#F8FAFC;width:165px;">{escape(k)}</td>'
         f'<td style="padding:7px 12px;border:1px solid #E2E8F0;color:#334155;">{escape(v)}</td></tr>'
         for k, v in rows
+    )
+    boss_banner_html = (
+        f'<p style="margin:0 0 12px;padding:8px 12px;background:#FFF7ED;border:1px solid #FED7AA;border-radius:6px;font-size:12.5px;color:#9A3412;">{escape(boss_note)}</p>'
+        if boss_note
+        else ""
+    )
+    html_greeting = (
+        f"Dear <strong>{escape(boss_name)}</strong>,"
+        if is_boss_routed
+        else f"Dear <strong>{escape(emp_name)}</strong> (#{escape(emp_no)}),"
     )
     html_body = (
         '<div style="font-family:Segoe UI,Arial,sans-serif;max-width:600px;margin:0 auto;color:#14243A;">'
@@ -141,7 +236,8 @@ def _build_training_email(batch, member, mail_type="batch_scheduled", session_in
         '<div style="font-size:12px;color:#CBD5E1;">Training Schedule Notification</div>'
         '</div>'
         '<div style="border:1px solid #E2E8F0;border-top:none;padding:20px;border-radius:0 0 8px 8px;background:#FFFFFF;">'
-        f'<p style="margin:0 0 12px;">Dear <strong>{escape(emp_name)}</strong> (#{escape(emp_no)}),</p>'
+        f'<p style="margin:0 0 12px;">{html_greeting}</p>'
+        f'{boss_banner_html}'
         f'<p style="margin:0 0 14px;color:#334155;">{escape(intro)}</p>'
         f'<table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:14px;">{table_rows_html}</table>'
         '<p style="margin:0 0 12px;font-size:13px;color:#475569;">Please make arrangements to attend all scheduled sessions on time.</p>'
@@ -153,23 +249,26 @@ def _build_training_email(batch, member, mail_type="batch_scheduled", session_in
 
 def send_batch_schedule_emails(conn, batch, members, mail_type="batch_scheduled", session_info=None):
     """
-    Sends training schedule or added-session emails to all enrolled members with valid emails.
-    Returns an honest delivery summary dict and logs attempts into email_logs.
+    Sends training schedule or added-session emails to enrolled members' registered emails,
+    falling back to their reporting boss's email if the employee has no registered email.
     """
     batch_code = (batch.get("batch_code") or "").strip()
     valid_targets = []
     skipped_no_email = 0
+    boss_fallback_count = 0
 
     for m in members or []:
         md = dict(m) if not isinstance(m, dict) else m
-        email_addr = str(md.get("email") or "").strip()
         emp_no = str(md.get("emp_no") or "").strip()
         emp_name = str(md.get("name") or md.get("emp_name") or "Associate").strip()
-        if not email_addr or "@" not in email_addr:
+        email_addr, routed_via, boss_name = _resolve_recipient_email(conn, md)
+        if not email_addr:
             skipped_no_email += 1
-            _insert_email_log(conn, batch_code, emp_no, emp_name, "", mail_type, "", "SKIPPED_NO_EMAIL", "No email address")
+            _insert_email_log(conn, batch_code, emp_no, emp_name, "", mail_type, "", "SKIPPED_NO_EMAIL", "No registered employee or reporting boss email")
             continue
-        valid_targets.append((md, email_addr, emp_no, emp_name))
+        if routed_via == "boss":
+            boss_fallback_count += 1
+        valid_targets.append((md, email_addr, emp_no, emp_name, boss_name))
 
     if not valid_targets:
         conn.commit()
@@ -178,27 +277,30 @@ def send_batch_schedule_emails(conn, batch, members, mail_type="batch_scheduled"
             "recipients_count": 0,
             "sent_count": 0,
             "failed_count": 0,
+            "boss_fallback_count": 0,
             "skipped_no_email": skipped_no_email,
-            "message": "No enrolled trainees have valid email addresses on file.",
+            "message": "Neither enrolled trainees nor their reporting bosses have valid email addresses on file.",
         }
 
     if not is_smtp_configured():
-        for md, email_addr, emp_no, emp_name in valid_targets:
-            subj, _, _ = _build_training_email(batch, md, mail_type=mail_type, session_info=session_info)
+        for md, email_addr, emp_no, emp_name, boss_name in valid_targets:
+            subj, _, _ = _build_training_email(batch, md, mail_type=mail_type, session_info=session_info, boss_name=boss_name)
             _insert_email_log(
                 conn, batch_code, emp_no, emp_name, email_addr, mail_type, subj,
                 "SMTP_NOT_CONFIGURED", "SMTP_HOST not set in backend/.env"
             )
         conn.commit()
+        fb_txt = f" ({boss_fallback_count} routed via reporting boss)" if boss_fallback_count else ""
         return {
             "configured": False,
             "recipients_count": len(valid_targets),
             "sent_count": 0,
             "failed_count": 0,
+            "boss_fallback_count": boss_fallback_count,
             "skipped_no_email": skipped_no_email,
             "message": (
                 f"SMTP_HOST is not configured in backend/.env. "
-                f"{len(valid_targets)} email notification(s) recorded in email_logs (not delivered yet)."
+                f"{len(valid_targets)} email notification(s){fb_txt} recorded in email_logs (not delivered yet)."
             ),
         }
 
@@ -211,8 +313,8 @@ def send_batch_schedule_emails(conn, batch, members, mail_type="batch_scheduled"
         server = _open_smtp_connection()
     except Exception as conn_err:
         err_msg = str(conn_err)
-        for md, email_addr, emp_no, emp_name in valid_targets:
-            subj, _, _ = _build_training_email(batch, md, mail_type=mail_type, session_info=session_info)
+        for md, email_addr, emp_no, emp_name, boss_name in valid_targets:
+            subj, _, _ = _build_training_email(batch, md, mail_type=mail_type, session_info=session_info, boss_name=boss_name)
             _insert_email_log(conn, batch_code, emp_no, emp_name, email_addr, mail_type, subj, "FAILED", err_msg)
         conn.commit()
         return {
@@ -220,14 +322,15 @@ def send_batch_schedule_emails(conn, batch, members, mail_type="batch_scheduled"
             "recipients_count": len(valid_targets),
             "sent_count": 0,
             "failed_count": len(valid_targets),
+            "boss_fallback_count": boss_fallback_count,
             "skipped_no_email": skipped_no_email,
             "error": err_msg,
             "message": f"SMTP connection failed ({err_msg}). {len(valid_targets)} notification(s) failed.",
         }
 
     try:
-        for md, email_addr, emp_no, emp_name in valid_targets:
-            subj, plain_body, html_body = _build_training_email(batch, md, mail_type=mail_type, session_info=session_info)
+        for md, email_addr, emp_no, emp_name, boss_name in valid_targets:
+            subj, plain_body, html_body = _build_training_email(batch, md, mail_type=mail_type, session_info=session_info, boss_name=boss_name)
             msg = EmailMessage()
             msg["Subject"] = subj
             msg["From"] = from_header
@@ -237,7 +340,7 @@ def send_batch_schedule_emails(conn, batch, members, mail_type="batch_scheduled"
             try:
                 server.send_message(msg)
                 sent_count += 1
-                _insert_email_log(conn, batch_code, emp_no, emp_name, email_addr, mail_type, subj, "SENT")
+                _insert_email_log(conn, batch_code, emp_no, emp_name, email_addr, mail_type, subj, "SENT", "Boss fallback" if boss_name else "")
             except Exception as send_err:
                 failed_count += 1
                 last_error = str(send_err)
@@ -249,16 +352,18 @@ def send_batch_schedule_emails(conn, batch, members, mail_type="batch_scheduled"
             pass
 
     conn.commit()
-    summary = f"Sent {sent_count}/{len(valid_targets)} email notification(s)."
+    fb_txt = f" ({boss_fallback_count} via reporting boss)" if boss_fallback_count else ""
+    summary = f"Sent {sent_count}/{len(valid_targets)} email notification(s){fb_txt}."
     if failed_count:
         summary += f" {failed_count} failed ({last_error})."
     if skipped_no_email:
-        summary += f" {skipped_no_email} skipped (missing email)."
+        summary += f" {skipped_no_email} skipped (no email for trainee or boss)."
     return {
         "configured": True,
         "recipients_count": len(valid_targets),
         "sent_count": sent_count,
         "failed_count": failed_count,
+        "boss_fallback_count": boss_fallback_count,
         "skipped_no_email": skipped_no_email,
         "message": summary,
     }

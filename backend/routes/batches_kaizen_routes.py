@@ -297,13 +297,13 @@ def manage_training_batches():
         if selected_emp_nos:
             ph = ','.join(['?'] * len(selected_emp_nos))
             trainee_rows = cursor.execute(
-                f'SELECT id, emp_no, name, email, working_area, hierarchy_role, training_status FROM employees WHERE UPPER(emp_no) IN ({ph})',
+                f'SELECT id, emp_no, name, email, reports_to_emp_no, working_area, hierarchy_role, training_status FROM employees WHERE UPPER(emp_no) IN ({ph})',
                 [str(x).strip().upper() for x in selected_emp_nos]
             ).fetchall()
         elif selected_emp_ids:
             ph = ','.join(['?'] * len(selected_emp_ids))
             trainee_rows = cursor.execute(
-                f'SELECT id, emp_no, name, email, working_area, hierarchy_role, training_status FROM employees WHERE id IN ({ph})',
+                f'SELECT id, emp_no, name, email, reports_to_emp_no, working_area, hierarchy_role, training_status FROM employees WHERE id IN ({ph})',
                 [int(x) for x in selected_emp_ids]
             ).fetchall()
 
@@ -709,7 +709,7 @@ def add_batch_session(batch_identifier):
 
     topic_label = f"{session_topic} ({start_time} - {end_time})"
     members = cursor.execute(
-        '''SELECT be.emp_id, be.emp_no, be.emp_name, be.working_area, e.email
+        '''SELECT be.emp_id, be.emp_no, be.emp_name, be.working_area, e.email, e.reports_to_emp_no
            FROM batch_enrollments be
            LEFT JOIN employees e ON (be.emp_id = e.id OR UPPER(be.emp_no) = UPPER(e.emp_no))
            WHERE be.batch_id = ? OR be.batch_code = ?''',
@@ -780,7 +780,7 @@ def send_batch_schedule_notifications(batch_identifier):
         return jsonify({"success": False, "error": "Batch not found"}), 404
 
     members = cursor.execute(
-        '''SELECT be.emp_id, be.emp_no, be.emp_name, be.working_area, e.email
+        '''SELECT be.emp_id, be.emp_no, be.emp_name, be.working_area, e.email, e.reports_to_emp_no
            FROM batch_enrollments be
            LEFT JOIN employees e ON (be.emp_id = e.id OR UPPER(be.emp_no) = UPPER(e.emp_no))
            WHERE be.batch_id = ? OR be.batch_code = ?''',
