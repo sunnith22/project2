@@ -1639,12 +1639,9 @@
                   <th class="py-2.5 px-3">Role / Designation</th>
                   <th class="py-2.5 px-3">Supervisor</th>
                   <th class="py-2.5 px-3 text-center">Eligible Track</th>
-                  <th class="py-2.5 px-3">TPS Stage (1–15)</th>
-                  <th class="py-2.5 px-3 text-center">TPS Basics</th>
-                  <th class="py-2.5 px-3 text-center">TPS Advance</th>
-                  <th class="py-2.5 px-3 text-center">Post-Test</th>
                   <th class="py-2.5 px-3 text-center">Kaizens</th>
                   <th class="py-2.5 px-3 text-center">Avg Kaizen Pts</th>
+                  <th class="py-2.5 px-3">Cur.Stage</th>
                 </tr>
               </thead>
               <tbody id="skill-matrix-tbody" class="divide-y divide-[#E2E8F0]"></tbody>
@@ -4950,15 +4947,13 @@
       const tbody = document.getElementById('skill-matrix-tbody');
       if (!tbody) return;
       const list = (employees || []).filter(e => TPS_ELIGIBLE_ROLES.includes(e.hierarchy_role));
-      if (!list.length) { tbody.innerHTML = '<tr><td colspan="12" class="p-6 text-center text-[#64748B]">No associates found.</td></tr>'; return; }
+      if (!list.length) { tbody.innerHTML = '<tr><td colspan="9" class="p-6 text-center text-[#64748B]">No associates found.</td></tr>'; return; }
 
       const canEditStage = isAdminUser(currentUser);
       const rows = list.slice(0, skillMatrixLimit).map(e => {
         const trackBadge = ['AE', 'TL'].includes(e.hierarchy_role)
           ? '<span class="px-2 py-0.5 rounded text-xs font-semibold bg-[#E6F7F5] text-[#009D91]">TPS Basics</span>'
           : (['GL', 'AM', 'DM'].includes(e.hierarchy_role) ? '<span class="px-2 py-0.5 rounded text-xs font-semibold bg-orange-50 text-[#F58220]">TPS Advance</span>' : '<span class="text-[#64748B]">-</span>');
-        const isBasic = e.tps_basic_certified === 1 || e.practitioner_certified === 1 || (['AE', 'TL'].includes(e.hierarchy_role) && Number(e.current_level || 1) >= 2);
-        const isAdv = e.tps_advance_certified === 1 || (['GL', 'AM', 'DM'].includes(e.hierarchy_role) && (e.champion_certified === 1 || Number(e.current_level || 1) >= 3));
         const stg = getEffectiveEmpStage(e);
         const stgCls = getTpsStageBadgeClass(stg);
         const proofs = e.stage_proofs || [];
@@ -4981,17 +4976,14 @@
             <td class="py-2.5 px-3 text-[#64748B]"><b class="text-[#14243A]">${e.hierarchy_role}</b> &bull; ${e.designation || ''}</td>
             <td class="py-2.5 px-3 text-[#64748B]">${e.boss_name ? e.boss_name.split('(')[0].trim() : '-'}</td>
             <td class="py-2.5 px-3 text-center">${trackBadge}</td>
-            <td class="py-2.5 px-3">${stgCell}</td>
-            <td class="py-2.5 px-3 text-center">${isBasic ? '<span class="px-2 py-0.5 rounded text-xs font-semibold bg-emerald-100 text-emerald-800">Certified</span>' : '<span class="text-[#CBD5E1]">-</span>'}</td>
-            <td class="py-2.5 px-3 text-center">${isAdv ? '<span class="px-2 py-0.5 rounded text-xs font-semibold bg-orange-100 text-[#C2410C]">Certified</span>' : '<span class="text-[#CBD5E1]">-</span>'}</td>
-            <td class="py-2.5 px-3 text-center font-mono">${e.post_test_score || 0}%</td>
             <td class="py-2.5 px-3 text-center font-mono font-semibold">${e.kaizens_approved || 0}</td>
             <td class="py-2.5 px-3 text-center font-mono font-semibold text-[#006BB6]" title="${ptsTip}">${avgPts}</td>
+            <td class="py-2.5 px-3">${stgCell}</td>
           </tr>`;
       });
 
       if (list.length > skillMatrixLimit) {
-        rows.push(`<tr><td colspan="12" class="p-3 text-center bg-[#F4F7FA] text-xs"><span class="text-[#64748B] mr-2">Showing ${skillMatrixLimit} of ${list.length}</span><button onclick="skillMatrixLimit += 100; filterSkillMatrix();" class="px-3 py-1 bg-white border border-[#CBD5E1] rounded font-semibold">Load More (+100)</button><button onclick="skillMatrixLimit = ${list.length}; filterSkillMatrix();" class="ml-2 px-3 py-1 bg-[#006BB6] text-white rounded font-semibold">Show All</button></td></tr>`);
+        rows.push(`<tr><td colspan="9" class="p-3 text-center bg-[#F4F7FA] text-xs"><span class="text-[#64748B] mr-2">Showing ${skillMatrixLimit} of ${list.length}</span><button onclick="skillMatrixLimit += 100; filterSkillMatrix();" class="px-3 py-1 bg-white border border-[#CBD5E1] rounded font-semibold">Load More (+100)</button><button onclick="skillMatrixLimit = ${list.length}; filterSkillMatrix();" class="ml-2 px-3 py-1 bg-[#006BB6] text-white rounded font-semibold">Show All</button></td></tr>`);
       }
       tbody.innerHTML = rows.join('');
     }
