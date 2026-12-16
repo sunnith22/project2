@@ -894,63 +894,45 @@ def check_promotion_readiness(emp_id):
     met_kaizens = (proposed_count > 0 and appvd_count >= req_kaizens)
     pct_appvd = round((appvd_count / proposed_count) * 100, 1) if proposed_count > 0 else 0.0
     kaizen_gap_entry = {
+        "stage": None,
         "item": "Approved Shop-Floor Kaizens (50% of Proposed)",
+        "level": "Basic",
         "required": f">= {req_kaizens} APPVD (50% of {proposed_count})" if proposed_count > 0 else "Propose Kaizens & >= 50% APPVD",
         "actual": f"{appvd_count} / {proposed_count} APPVD ({pct_appvd}%)",
-        "met": met_kaizens
+        "met": met_kaizens,
+        "current": False,
+        "is_kaizen": True,
+        "proofs": []
     }
 
-    target_level = emp['target_level']
-    gaps = []
-    eligibility = "Eligible"
+    # Build unified 15-stage TPS Journey table with Approved Shop-Floor Kaizens replacing removed stages 4 & 5
+    journey_rows = []
+    for st in TPS_JOURNEY_STAGES:
+        snum = st['stage']
+        is_met = eff_stage >= snum
+        is_next = (eff_stage + 1) == snum
+        req_txt = "Training Completed" if snum == 1 else ("Certified" if snum in (8, 15) else "Completed")
+        act_txt = "Completed" if is_met else ("Next Stage" if is_next else "Pending")
+        journey_rows.append({
+            "stage": snum,
+            "item": f"{snum}. {st['title']}",
+            "level": st['level'],
+            "required": req_txt,
+            "actual": act_txt,
+            "met": is_met,
+            "current": is_next,
+            "is_kaizen": False,
+            "proofs": proofs_by_stage.get(snum, [])
+        })
+        if snum == 3:
+            journey_rows.append(kaizen_gap_entry)
 
-    if target_level == 2: # Practitioner
-        if emp['training_status'] < 2:
-            gaps.append({"item": "TPS Intermediate Training", "required": "Completed (100%)", "actual": "Pending", "met": False})
-        else:
-            gaps.append({"item": "TPS Intermediate Training", "required": "Completed (100%)", "actual": "Completed", "met": True})
+    role_up = str(emp.get('hierarchy_role') or '').upper()
+    is_adv_track = (role_up in TPS_ADVANCE_ROLES) or int(emp.get('target_level') or 2) >= 3
+    target_level = 3 if is_adv_track else 2
 
-        if emp['post_test_score'] < 70:
-            gaps.append({"item": "Post-Training Test Score", "required": ">= 70%", "actual": f"{emp['post_test_score']}%", "met": False})
-        else:
-            gaps.append({"item": "Post-Training Test Score", "required": ">= 70%", "actual": f"{emp['post_test_score']}%", "met": True})
-
-        if emp['assignment_status'] < 2:
-            gaps.append({"item": "Action Learning (KOMARIGOTO & 21 KVP)", "required": "Submitted & Verified", "actual": "Not Submitted", "met": False})
-        else:
-            gaps.append({"item": "Action Learning (KOMARIGOTO & 21 KVP)", "required": "Submitted & Verified", "actual": "Submitted", "met": True})
-
-        if emp['presentation_mgr'] < 2 or emp['presentation_vp'] < 2:
-            gaps.append({"item": "Board Presentation to MGR & VP", "required": "Completed", "actual": "Pending Leadership Review", "met": False})
-        else:
-            gaps.append({"item": "Board Presentation to MGR & VP", "required": "Completed", "actual": "Completed", "met": True})
-
-        gaps.append(kaizen_gap_entry)
-
-    elif target_level == 3: # Champion / Adv Practitioner
-        if emp['practitioner_certified'] == 0:
-            gaps.append({"item": "TPS Practitioner Certification", "required": "Certified", "actual": "Not Certified", "met": False})
-        else:
-            gaps.append({"item": "TPS Practitioner Certification", "required": "Certified", "actual": "Certified", "met": True})
-
-        if emp['jishuken_1'] == 0:
-            gaps.append({"item": "Jishuken-1 Participation", "required": "Completed", "actual": "Pending", "met": False})
-        else:
-            gaps.append({"item": "Jishuken-1 Participation", "required": "Completed", "actual": "Completed", "met": True})
-
-        if emp['jishuken_2'] == 0:
-            gaps.append({"item": "Jishuken-2 Participation", "required": "Completed", "actual": "Pending", "met": False})
-        else:
-            gaps.append({"item": "Jishuken-2 Participation", "required": "Completed", "actual": "Completed", "met": True})
-
-        if emp['champion_eval'] < 80:
-            gaps.append({"item": "Master Trainer Evaluation", "required": ">= 80%", "actual": f"{emp['champion_eval']}%", "met": False})
-        else:
-            gaps.append({"item": "Master Trainer Evaluation", "required": ">= 80%", "actual": f"{emp['champion_eval']}%", "met": True})
-
-        gaps.append(kaizen_gap_entry)
-
-    unmet_count = sum(1 for g in gaps if not g['met'])
+    relevant_rows = journey_rows if is_adv_track else [r for r in journey_rows if r['level'] == 'Basic']
+    unmet_count = sum(1 for r in relevant_rows if not r['met'])
     if unmet_count == 0:
         eligibility = "Eligible for Promotion / Level Upgrade"
         status_color = "emerald"
@@ -981,6 +963,7 @@ def check_promotion_readiness(emp_id):
         "stage_label": stage_label,
         "basic_stages": basic_stages,
         "advance_stages": advance_stages,
+        "journey_rows": journey_rows,
         "kaizen_summary": {
             "proposed": proposed_count,
             "approved": appvd_count,
@@ -988,6 +971,6 @@ def check_promotion_readiness(emp_id):
             "pct": pct_appvd,
             "met": met_kaizens
         },
-        "gaps": gaps
+        "gaps": journey_rows
     })
 

@@ -1605,28 +1605,26 @@
               <option value="DM">DM (TPS Advance)</option>
             </select>
             <select id="matrix-filter-stage" onchange="filterSkillMatrix()" class="bg-white border border-[#CBD5E1] rounded-lg px-3 py-1.5 text-[13px] font-medium text-[#14243A]">
-              <option value="ALL">All Stages (1–17)</option>
+              <option value="ALL">All Stages (1–15)</option>
               <option value="0">Not Started</option>
-              <optgroup label="Basic Level (Stages 1–10)">
+              <optgroup label="Basic Level (Stages 1–8)">
                 <option value="1">1. Training</option>
                 <option value="2">2. Study Process</option>
                 <option value="3">3. Prioritise Komarigoto</option>
-                <option value="4">4. Analyse &amp; Countermeasure</option>
-                <option value="5">5. Implement &amp; Standardise</option>
-                <option value="6">6. TPS Board Preparation</option>
-                <option value="7">7. Sup / Mgr Review</option>
-                <option value="8">8. Trainer Review</option>
-                <option value="9">9. Top Management Presentation</option>
-                <option value="10">10. Certification (TPS Practitioner)</option>
+                <option value="4">4. TPS Board Preparation</option>
+                <option value="5">5. Sup / Mgr Review</option>
+                <option value="6">6. Trainer Review</option>
+                <option value="7">7. Top Management Presentation</option>
+                <option value="8">8. Certification (TPS Practitioner)</option>
               </optgroup>
-              <optgroup label="Advance Level (Stages 11–17)">
-                <option value="11">11. Jishuken 1</option>
-                <option value="12">12. Jishuken 2</option>
-                <option value="13">13. Jishuken Board Presentation</option>
-                <option value="14">14. Supervisor / Manager Presentation</option>
-                <option value="15">15. Trainer Review</option>
-                <option value="16">16. Top Management Presentation</option>
-                <option value="17">17. TPS Champion Certificate</option>
+              <optgroup label="Advance Level (Stages 9–15)">
+                <option value="9">9. Jishuken 1</option>
+                <option value="10">10. Jishuken 2</option>
+                <option value="11">11. Jishuken Board Presentation</option>
+                <option value="12">12. Supervisor / Manager Presentation</option>
+                <option value="13">13. Trainer Review</option>
+                <option value="14">14. Top Management Presentation</option>
+                <option value="15">15. TPS Champion Certificate</option>
               </optgroup>
             </select>
           </div>
@@ -1641,7 +1639,7 @@
                   <th class="py-2.5 px-3">Role / Designation</th>
                   <th class="py-2.5 px-3">Supervisor</th>
                   <th class="py-2.5 px-3 text-center">Eligible Track</th>
-                  <th class="py-2.5 px-3">TPS Stage (1–17)</th>
+                  <th class="py-2.5 px-3">TPS Stage (1–15)</th>
                   <th class="py-2.5 px-3 text-center">TPS Basics</th>
                   <th class="py-2.5 px-3 text-center">TPS Advance</th>
                   <th class="py-2.5 px-3 text-center">Post-Test</th>
@@ -2251,26 +2249,24 @@
           <label class="block text-xs font-semibold text-[#14243A] mb-1">Select Updated TPS Stage <span class="text-[#DC2626]">*</span></label>
           <select id="stage-update-select" required class="w-full bg-white border border-[#CBD5E1] rounded-lg px-3 py-2 text-[13px] font-medium text-[#14243A] focus:outline-none focus:border-[#006BB6]">
             <option value="0">0. Not Started</option>
-            <optgroup label="Basic Level (Stages 1–10)">
+            <optgroup label="Basic Level (Stages 1–8)">
               <option value="1">1. Training</option>
               <option value="2">2. Study Process</option>
               <option value="3">3. Prioritise Komarigoto</option>
-              <option value="4">4. Analyse &amp; Countermeasure</option>
-              <option value="5">5. Implement &amp; Standardise</option>
-              <option value="6">6. TPS Board Preparation</option>
-              <option value="7">7. Sup / Mgr Review</option>
-              <option value="8">8. Trainer Review</option>
-              <option value="9">9. Top Management Presentation</option>
-              <option value="10">10. Certification (TPS Practitioner)</option>
+              <option value="4">4. TPS Board Preparation</option>
+              <option value="5">5. Sup / Mgr Review</option>
+              <option value="6">6. Trainer Review</option>
+              <option value="7">7. Top Management Presentation</option>
+              <option value="8">8. Certification (TPS Practitioner)</option>
             </optgroup>
-            <optgroup label="Advance Level (Stages 11–17)">
-              <option value="11">11. Jishuken 1</option>
-              <option value="12">12. Jishuken 2</option>
-              <option value="13">13. Jishuken Board Presentation</option>
-              <option value="14">14. Supervisor / Manager Presentation</option>
-              <option value="15">15. Trainer Review</option>
-              <option value="16">16. Top Management Presentation</option>
-              <option value="17">17. TPS Champion Certificate</option>
+            <optgroup label="Advance Level (Stages 9–15)">
+              <option value="9">9. Jishuken 1</option>
+              <option value="10">10. Jishuken 2</option>
+              <option value="11">11. Jishuken Board Presentation</option>
+              <option value="12">12. Supervisor / Manager Presentation</option>
+              <option value="13">13. Trainer Review</option>
+              <option value="14">14. Top Management Presentation</option>
+              <option value="15">15. TPS Champion Certificate</option>
             </optgroup>
           </select>
         </div>
@@ -4794,38 +4790,39 @@
       1: '1. Training',
       2: '2. Study Process',
       3: '3. Prioritise Komarigoto',
-      4: '4. Analyse & Countermeasure',
-      5: '5. Implement & Standardise',
-      6: '6. TPS Board Preparation',
-      7: '7. Sup / Mgr Review',
-      8: '8. Trainer Review',
-      9: '9. Top Management Presentation',
-      10: '10. Certification (TPS Practitioner)',
-      11: '11. Jishuken 1',
-      12: '12. Jishuken 2',
-      13: '13. Jishuken Board Presentation',
-      14: '14. Supervisor / Manager Presentation',
-      15: '15. Trainer Review',
-      16: '16. Top Management Presentation',
-      17: '17. TPS Champion Certificate'
+      4: '4. TPS Board Preparation',
+      5: '5. Sup / Mgr Review',
+      6: '6. Trainer Review',
+      7: '7. Top Management Presentation',
+      8: '8. Certification (TPS Practitioner)',
+      9: '9. Jishuken 1',
+      10: '10. Jishuken 2',
+      11: '11. Jishuken Board Presentation',
+      12: '12. Supervisor / Manager Presentation',
+      13: '13. Trainer Review',
+      14: '14. Top Management Presentation',
+      15: '15. TPS Champion Certificate'
     };
 
     function getTpsStageBadgeClass(stg) {
-      if (stg >= 17) return 'bg-orange-100 text-[#C2410C] border-orange-300';
-      if (stg >= 11) return 'bg-amber-100 text-amber-800 border-amber-200';
-      if (stg === 10) return 'bg-emerald-100 text-emerald-800 border-emerald-200';
-      if (stg >= 7) return 'bg-sky-100 text-[#006BB6] border-sky-200';
+      if (stg >= 15) return 'bg-orange-100 text-[#C2410C] border-orange-300';
+      if (stg >= 9) return 'bg-amber-100 text-amber-800 border-amber-200';
+      if (stg === 8) return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+      if (stg >= 5) return 'bg-sky-100 text-[#006BB6] border-sky-200';
       if (stg >= 2) return 'bg-[#EBF3FB] text-[#006BB6] border-blue-200';
       if (stg === 1) return 'bg-indigo-50 text-indigo-700 border-indigo-200';
       return 'bg-slate-100 text-[#64748B] border-slate-200';
     }
 
     function getEffectiveEmpStage(e) {
-      const dbStage = Math.max(0, Math.min(17, Number(e.tps_stage || 0)));
+      const dbStage = Math.max(0, Math.min(15, Number(e.tps_stage || 0)));
       const isBasic = e.tps_basic_certified === 1 || e.practitioner_certified === 1 || (['AE', 'TL'].includes(e.hierarchy_role) && Number(e.current_level || 1) >= 2);
       const isAdv = e.tps_advance_certified === 1 || (['GL', 'AM', 'DM'].includes(e.hierarchy_role) && (e.champion_certified === 1 || Number(e.current_level || 1) >= 3));
-      if (isAdv) return 17;
-      if (isBasic) return Math.max(dbStage, 10);
+      if (isAdv) return 15;
+      if (isBasic) {
+        if (['AE', 'TL'].includes(e.hierarchy_role)) return 8;
+        return Math.max(dbStage, 8);
+      }
       if (dbStage > 0) return dbStage;
       return Number(e.training_status || 0) >= 2 ? 1 : 0;
     }
@@ -5016,31 +5013,6 @@
     // ==========================================
     // TPS JOURNEY STATUS
     // ==========================================
-    function renderStageTrackCards(stages, accent) {
-      if (!stages || !stages.length) return '';
-      return stages.map(s => {
-        const done = Boolean(s.completed);
-        const cur = Boolean(s.current);
-        const cardCls = done
-          ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
-          : (cur ? 'bg-[#EBF3FB] border-[#006BB6]/40 text-[#14243A]' : 'bg-white border-[#E2E8F0] text-[#64748B]');
-        const badge = done
-          ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">Done</span>'
-          : (cur ? '<span class="px-1.5 py-0.5 rounded bg-[#006BB6] text-white text-[10px] font-bold">Next</span>' : '<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-semibold">Pending</span>');
-        const pdfLink = (s.proofs && s.proofs.length)
-          ? `<a href="${s.proofs[0].file_url}" target="_blank" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-50 text-[#DC2626] hover:bg-red-100 text-[10px] font-semibold"><i class="fa-regular fa-file-pdf"></i>PDF</a>`
-          : '';
-        return `
-          <div class="rounded-lg border p-2.5 flex items-start justify-between gap-2 ${cardCls}">
-            <div class="min-w-0">
-              <div class="text-xs font-semibold leading-snug">${s.label}</div>
-              ${pdfLink ? `<div class="mt-1">${pdfLink}</div>` : ''}
-            </div>
-            <div class="shrink-0">${badge}</div>
-          </div>`;
-      }).join('');
-    }
-
     async function runGapAnalysis(empId) {
       if (!empId) return;
       try {
@@ -5049,13 +5021,33 @@
         const container = document.getElementById('gap-analysis-results');
         if (!container || data.error) return;
         const targetTitle = data.target_level >= 3 ? 'TPS Advance' : 'TPS Basics';
-        const rows = (data.gaps || []).map(g => `
-          <tr class="ent-table-row"><td class="py-2.5 px-3 font-semibold">${g.item}</td><td class="py-2.5 px-3 text-[#64748B]">${g.required}</td><td class="py-2.5 px-3 font-semibold ${g.met ? 'text-[#10B981]' : 'text-[#DC2626]'}">${g.actual}</td><td class="py-2.5 px-3 text-center"><span class="px-2 py-0.5 rounded text-xs font-semibold ${g.met ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-[#DC2626]'}">${g.met ? 'MET' : 'GAP'}</span></td></tr>
-        `).join('');
-
-        const basicHtml = renderStageTrackCards(data.basic_stages || [], 'teal');
-        const advHtml = renderStageTrackCards(data.advance_stages || [], 'orange');
         const curStageLbl = data.stage_label || 'Not Started';
+        const list = data.journey_rows || data.gaps || [];
+
+        const rows = list.map(g => {
+          const isAdvRow = g.level === 'Advance';
+          const lvlBadge = isAdvRow
+            ? '<span class="px-2 py-0.5 rounded bg-orange-50 text-[#F58220] text-[11px] font-semibold">Advance Level</span>'
+            : '<span class="px-2 py-0.5 rounded bg-[#E6F7F5] text-[#009D91] text-[11px] font-semibold">Basic Level</span>';
+          const pdfLink = (g.proofs && g.proofs.length)
+            ? ` <a href="${g.proofs[0].file_url}" target="_blank" class="inline-flex items-center gap-1 ml-1.5 px-1.5 py-0.5 rounded bg-red-50 text-[#DC2626] hover:bg-red-100 text-[11px] font-semibold"><i class="fa-regular fa-file-pdf"></i>PDF</a>`
+            : '';
+          const statusBadge = g.met
+            ? '<span class="px-2 py-0.5 rounded text-xs font-semibold bg-emerald-100 text-emerald-800">MET</span>'
+            : (g.current
+                ? '<span class="px-2 py-0.5 rounded text-xs font-semibold bg-[#EBF3FB] text-[#006BB6]">NEXT</span>'
+                : '<span class="px-2 py-0.5 rounded text-xs font-semibold bg-red-100 text-[#DC2626]">GAP</span>');
+          const actualCls = g.met ? 'text-[#10B981]' : (g.current ? 'text-[#006BB6]' : 'text-[#DC2626]');
+          const rowBg = g.is_kaizen ? 'bg-[#FFFDF5]' : '';
+          return `
+            <tr class="ent-table-row ${rowBg}">
+              <td class="py-2.5 px-3 font-semibold text-[#14243A]">${g.item}</td>
+              <td class="py-2.5 px-3">${lvlBadge}</td>
+              <td class="py-2.5 px-3 text-[#64748B]">${g.required}</td>
+              <td class="py-2.5 px-3 font-semibold ${actualCls}">${g.actual}${pdfLink}</td>
+              <td class="py-2.5 px-3 text-center">${statusBadge}</td>
+            </tr>`;
+        }).join('');
 
         container.innerHTML = `
           <div class="flex flex-wrap justify-between items-center gap-2 border-b border-[#E2E8F0] pb-2.5">
@@ -5065,28 +5057,19 @@
             </div>
             <span class="px-3 py-1 rounded text-xs font-semibold ${data.eligible_for_promotion ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${data.eligibility_status}</span>
           </div>
-
-          <div class="space-y-3 pt-1">
-            <div>
-              <div class="flex items-center gap-2 mb-2">
-                <span class="w-1 h-4 rounded-full bg-[#009D91]"></span>
-                <h5 class="text-xs font-bold uppercase tracking-wider text-[#009D91]">Basic Level Stages (1–10)</h5>
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">${basicHtml}</div>
-            </div>
-
-            <div>
-              <div class="flex items-center gap-2 mb-2">
-                <span class="w-1 h-4 rounded-full bg-[#F58220]"></span>
-                <h5 class="text-xs font-bold uppercase tracking-wider text-[#F58220]">Advanced Level Stages (11–17)</h5>
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">${advHtml}</div>
-            </div>
-          </div>
-
-          <div class="pt-2">
-            <h5 class="text-xs font-bold uppercase tracking-wider text-[#14243A] mb-2">Benchmark &amp; Approved Shop-Floor Kaizens (50% of Proposed)</h5>
-            <div class="overflow-x-auto border border-[#E2E8F0] rounded-lg"><table class="w-full text-left text-[13px] whitespace-nowrap"><thead class="ent-table-head font-semibold text-xs"><tr><th class="py-2.5 px-3">Benchmark</th><th class="py-2.5 px-3">Requirement</th><th class="py-2.5 px-3">Current</th><th class="py-2.5 px-3 text-center">Status</th></tr></thead><tbody class="divide-y divide-[#E2E8F0]">${rows}</tbody></table></div>
+          <div class="overflow-x-auto border border-[#E2E8F0] rounded-lg">
+            <table class="w-full text-left text-[13px] whitespace-nowrap">
+              <thead class="ent-table-head font-semibold text-xs">
+                <tr>
+                  <th class="py-2.5 px-3">Stage / Benchmark</th>
+                  <th class="py-2.5 px-3">Level</th>
+                  <th class="py-2.5 px-3">Requirement</th>
+                  <th class="py-2.5 px-3">Current</th>
+                  <th class="py-2.5 px-3 text-center">Status</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-[#E2E8F0]">${rows}</tbody>
+            </table>
           </div>
         `;
       } catch (e) { console.error(e); }

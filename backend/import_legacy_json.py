@@ -221,10 +221,19 @@ def import_legacy(basics_path=DEFAULT_BASICS, advance_path=DEFAULT_ADVANCE):
     """)
     cursor.execute("""
         UPDATE employees SET
-            tps_stage = 10
-        WHERE (COALESCE(tps_basic_certified, 0) = 1 OR COALESCE(tps_advance_certified, 0) = 1)
-          AND COALESCE(tps_stage, 0) < 10
+            tps_stage = 8
+        WHERE COALESCE(tps_basic_certified, 0) = 1
+          AND COALESCE(tps_advance_certified, 0) = 0
+          AND COALESCE(tps_stage, 0) < 8
     """)
+    cursor.execute("""
+        UPDATE employees SET
+            tps_stage = 15
+        WHERE COALESCE(tps_advance_certified, 0) = 1
+          AND COALESCE(tps_stage, 0) < 15
+    """)
+
+    LEGACY_BASIC_TO_NEW_STAGE = {1: 1, 2: 2, 3: 3, 4: 3, 5: 3, 6: 4, 7: 5, 8: 6, 9: 7, 10: 8}
 
     basics_matched, basics_unmatched = 0, []
     adv_matched, adv_unmatched = 0, []
@@ -271,12 +280,12 @@ def import_legacy(basics_path=DEFAULT_BASICS, advance_path=DEFAULT_ADVANCE):
                         current_level = CASE WHEN COALESCE(current_level, 1) < 2 THEN 2 ELSE current_level END,
                         target_level = CASE WHEN COALESCE(target_level, 2) < 3 THEN 3 ELSE target_level END,
                         training_status = 2,
-                        tps_stage = 10
+                        tps_stage = 8
                     WHERE id = ?
                 """, (emp['id'],))
                 _issue_cert(cursor, emp, 'TPS Basics', batch_code, batch_date)
             else:
-                stage_val = max(1, min(9, stage)) if stage > 0 else 1
+                stage_val = LEGACY_BASIC_TO_NEW_STAGE.get(stage, 1) if stage > 0 else 1
                 cursor.execute("""
                     UPDATE employees SET
                         training_status = CASE WHEN COALESCE(training_status, 0) < 2 THEN 2 ELSE training_status END,
@@ -337,7 +346,8 @@ def import_legacy(basics_path=DEFAULT_BASICS, advance_path=DEFAULT_ADVANCE):
                     WHERE id = ?
                 """, (emp['id'],))
             else:
-                adv_stage = max(1, min(9, int(rec.get('stage') or 2)))
+                raw_adv = int(rec.get('stage') or 2)
+                adv_stage = LEGACY_BASIC_TO_NEW_STAGE.get(raw_adv, 1) if raw_adv > 0 else 1
                 cursor.execute("""
                     UPDATE employees SET
                         tps_advance_certified = 0,

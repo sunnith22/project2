@@ -209,27 +209,25 @@ HIERARCHY_CONFIG = [
     }
 ]
 
-# Full 1-17 TPS Journey Stages (1-10 Basic Level, 11-17 Advance Level)
-TPS_BASIC_STAGE_MAX = 10
-TPS_TOTAL_STAGES = 17
+# Full 1-15 TPS Journey Stages (1-8 Basic Level, 9-15 Advance Level)
+TPS_BASIC_STAGE_MAX = 8
+TPS_TOTAL_STAGES = 15
 TPS_JOURNEY_STAGES = [
     {"stage": 1,  "level": "Basic",   "title": "Training"},
     {"stage": 2,  "level": "Basic",   "title": "Study Process"},
     {"stage": 3,  "level": "Basic",   "title": "Prioritise Komarigoto"},
-    {"stage": 4,  "level": "Basic",   "title": "Analyse & Countermeasure"},
-    {"stage": 5,  "level": "Basic",   "title": "Implement & Standardise"},
-    {"stage": 6,  "level": "Basic",   "title": "TPS Board Preparation"},
-    {"stage": 7,  "level": "Basic",   "title": "Sup / Mgr Review"},
-    {"stage": 8,  "level": "Basic",   "title": "Trainer Review"},
-    {"stage": 9,  "level": "Basic",   "title": "Top Management Presentation"},
-    {"stage": 10, "level": "Basic",   "title": "Certification (TPS Practitioner)"},
-    {"stage": 11, "level": "Advance", "title": "Jishuken 1"},
-    {"stage": 12, "level": "Advance", "title": "Jishuken 2"},
-    {"stage": 13, "level": "Advance", "title": "Jishuken Board Presentation"},
-    {"stage": 14, "level": "Advance", "title": "Supervisor / Manager Presentation"},
-    {"stage": 15, "level": "Advance", "title": "Trainer Review"},
-    {"stage": 16, "level": "Advance", "title": "Top Management Presentation"},
-    {"stage": 17, "level": "Advance", "title": "TPS Champion Certificate"},
+    {"stage": 4,  "level": "Basic",   "title": "TPS Board Preparation"},
+    {"stage": 5,  "level": "Basic",   "title": "Sup / Mgr Review"},
+    {"stage": 6,  "level": "Basic",   "title": "Trainer Review"},
+    {"stage": 7,  "level": "Basic",   "title": "Top Management Presentation"},
+    {"stage": 8,  "level": "Basic",   "title": "Certification (TPS Practitioner)"},
+    {"stage": 9,  "level": "Advance", "title": "Jishuken 1"},
+    {"stage": 10, "level": "Advance", "title": "Jishuken 2"},
+    {"stage": 11, "level": "Advance", "title": "Jishuken Board Presentation"},
+    {"stage": 12, "level": "Advance", "title": "Supervisor / Manager Presentation"},
+    {"stage": 13, "level": "Advance", "title": "Trainer Review"},
+    {"stage": 14, "level": "Advance", "title": "Top Management Presentation"},
+    {"stage": 15, "level": "Advance", "title": "TPS Champion Certificate"},
 ]
 TPS_STAGE_TITLE_MAP = {s["stage"]: s["title"] for s in TPS_JOURNEY_STAGES}
 
@@ -244,15 +242,17 @@ def get_tps_stage_label(stage_num):
 
 def compute_effective_tps_stage(emp, enroll_stage=0):
     """
-    Resolves an associate's effective TPS stage (0..17):
-    - Advance certified -> 17
-    - Basic certified -> at least 10 (preserves 11..17 if manually advanced)
-    - Otherwise -> max of stored tps_stage, batch completion stage (>=1 when training finished), or training_status >= 2 -> 1
+    Resolves an associate's effective TPS stage (0..15):
+    - Advance certified -> 15
+    - Basic certified -> 8 for AE/TL, or max(db_stage, 8) for Advance roles progressing 9..14
+    - Otherwise -> max of stored tps_stage (clamped 0..15), batch completion stage (>=1 when training finished), or training_status >= 2 -> 1
     """
     db_stage = max(0, min(TPS_TOTAL_STAGES, int(emp.get('tps_stage') or 0)))
     if is_emp_advance_certified(emp):
         return TPS_TOTAL_STAGES
     if is_emp_basic_certified(emp):
+        if emp.get('hierarchy_role') in TPS_BASIC_ROLES:
+            return TPS_BASIC_STAGE_MAX
         return max(db_stage, TPS_BASIC_STAGE_MAX)
     eff = max(db_stage, int(enroll_stage or 0))
     if eff == 0 and int(emp.get('training_status') or 0) >= 2:
