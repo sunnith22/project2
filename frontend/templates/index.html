@@ -4297,7 +4297,6 @@
         fetchBatches();
       } else if (tabId === 'presentation-board') {
         if (window._isMonitorOnlyUser) { showTab('dashboard'); return; }
-        if (!kvpData.length) await fetchKVP();
         loadPresentationBoardTab();
       } else if (tabId === 'skill-matrix') {
         loadSkillMatrixTab();
@@ -5258,6 +5257,7 @@
 
     async function loadPresentationBoardTab(empIdOverride = null) {
       if (!currentUser) return;
+      if (!kvpData || !kvpData.length) await fetchKVP();
       const statusEl = document.getElementById('pb-save-status');
       if (statusEl) statusEl.innerText = 'Loading...';
       try {
