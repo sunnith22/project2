@@ -235,6 +235,21 @@ def ensure_tables(conn):
     )
     ''')
 
+    # 11. Action Learning Presentation Boards (Excel Sheet Entry -> Auto Slides)
+    cursor.execute('''
+    CREATE TABLE IF NOT EXISTS presentation_boards (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        emp_id INTEGER UNIQUE,
+        emp_no TEXT,
+        emp_name TEXT,
+        board_json TEXT,
+        updated_by TEXT,
+        updated_at TEXT,
+        created_at TEXT,
+        FOREIGN KEY (emp_id) REFERENCES employees (id) ON DELETE CASCADE
+    )
+    ''')
+
     conn.commit()
 
 def _list_columns(conn, table_name):
@@ -347,7 +362,8 @@ def ensure_app_schema(conn):
         for seq_tbl in (
             'employees', 'training_batches', 'batch_enrollments',
             'training_attendance', 'department_nominations', 'certifications',
-            'komarigoto', 'kaizen_requests', 'email_logs', 'digest_dispatches'
+            'komarigoto', 'kaizen_requests', 'email_logs', 'digest_dispatches',
+            'presentation_boards'
         ):
             try:
                 cursor.execute(

@@ -1,10 +1,11 @@
 import os
+import io
 import json
 import time
 import math
 import random
 from datetime import datetime, timedelta
-from flask import Blueprint, current_app, render_template, jsonify, request
+from flask import Blueprint, current_app, render_template, jsonify, request, Response
 import config
 from init_db import upgrade_and_seed_hierarchy, ensure_app_schema
 from emp_sync import (
@@ -20,6 +21,7 @@ from kaizen_sync import (
 )
 from mailer import send_batch_schedule_emails
 from digest_mailer import get_due_digest_windows, dispatch_progress_digest, _prev_month_bounds
+from pptx_exporter import build_presentation_pptx_bytes
 from core import (
     BASE_DIR, UPLOAD_FOLDER, UPLOAD_AVATAR_FOLDER, get_db,
     TPS_BASIC_ROLES, TPS_ADVANCE_ROLES, TPS_ELIGIBLE_ROLES,
@@ -1471,6 +1473,333 @@ def run_progress_digest_endpoint():
         results.append(dispatch_progress_digest(conn, win, dry_run=dry_run, include_empty=include_empty))
     conn.close()
     return jsonify({"success": True, "results": results})
+
+
+def _build_default_presentation_board(cursor, emp_row):
+    """Creates a pre-filled Action Learning Board payload from batch & komarigoto history."""
+    emp = dict(emp_row)
+    emp_id = emp.get('id')
+    emp_no = emp.get('emp_no') or ''
+    emp_name = emp.get('name') or ''
+    role = emp.get('hierarchy_role') or ''
+    area = emp.get('working_area') or ''
+
+    batch_row = cursor.execute('''
+        SELECT tb.batch_code, tb.batch_name, tb.category, tb.start_date, tb.end_date, tb.trainer_name, tb.venue
+        FROM batch_enrollments be
+        LEFT JOIN training_batches tb ON (be.batch_id = tb.id OR be.batch_code = tb.batch_code)
+        WHERE be.emp_id = ?
+        ORDER BY be.id DESC LIMIT 1
+    ''', (emp_id,)).fetchone()
+    b_dict = dict(batch_row) if batch_row else {}
+    batch_txt = (
+        f"{b_dict.get('batch_code') or ''} — {b_dict.get('batch_name') or b_dict.get('category') or 'TPS Program'}"
+        f" ({b_dict.get('start_date') or 'TBD'} to {b_dict.get('end_date') or 'TBD'})"
+        if b_dict else "Not yet enrolled in a batch"
+    )
+    trainer_txt = (
+        f"{b_dict.get('trainer_name') or emp.get('boss_name') or 'TIEI TPS Trainer'}"
+        f"{' / ' + b_dict.get('venue') if b_dict.get('venue') else ''}"
+    )
+
+    k_rows = cursor.execute('SELECT * FROM komarigoto WHERE emp_id = ? ORDER BY id ASC', (emp_id,)).fetchall()
+    challenges = []
+    for idx, kr in enumerate(k_rows):
+        kd = dict(kr)
+        cat_str = str(kd.get('category') or 'P').upper()
+        kvp_nums = []
+        vp_raw = str(kd.get('viewpoints_21') or '')
+        for token in vp_raw.replace('#', ' ').replace(',', ' ').split():
+            if token.isdigit() and 1 <= int(token) <= 21 and int(token) not in kvp_nums:
+                kvp_nums.append(int(token))
+        feas_str = str(kd.get('feasibility') or 'Feasible').lower()
+        is_feas = feas_str != 'unfeasible'
+        challenges.append({
+            "sno": idx + 1,
+            "challenge": kd.get('challenge') or '',
+            "cat": {k: (k in cat_str) for k in ("S", "E", "Q", "P", "C")},
+            "target": f"Target: {kd.get('target_condition') or ''}".strip(),
+            "actual": f"Actual: {kd.get('current_condition') or ''}".strip(),
+            "impact": kd.get('impact') or '',
+            "priority": int(kd.get('priority') or (idx + 1)),
+            "kvps": sorted(kvp_nums),
+            "countermeasure": kd.get('countermeasures') or '',
+            "feasible_p": is_feas,
+            "feasible_o": False,
+            "unfeasible_reason": kd.get('unfeasible_reason') or '',
+            "cm_impact": kd.get('impact') or '',
+            "cm_priority": 1,
+            "timeline": {},
+            "remarks": kd.get('status') or '',
+        })
+    if not challenges:
+        challenges.append({
+            "sno": 1,
+            "challenge": "",
+            "cat": {"S": False, "E": False, "Q": False, "P": True, "C": False},
+            "target": "Target: ",
+            "actual": "Actual: ",
+            "impact": "",
+            "priority": 1,
+            "kvps": [],
+            "countermeasure": "",
+            "feasible_p": True,
+            "feasible_o": False,
+            "unfeasible_reason": "",
+            "cm_impact": "",
+            "cm_priority": 1,
+            "timeline": {},
+            "remarks": "",
+        })
+
+    return {
+        "training_associate": f"{emp_name} (#{emp_no}) — {role}{', ' + area if area else ''}",
+        "training_batch": batch_txt,
+        "training_trainer": trainer_txt,
+        "classroom_summary": "",
+        "revision": f"Rev 01 ({datetime.now().strftime('%Y-%m-%d')})",
+        "action_learning_flow": (
+            "1. Line observations & listing of Komarigoto\n"
+            "2. Worksite observation using 21 KVP\n"
+            "3. Countermeasures & P/O feasibility check\n"
+            "4. Implementation, Evaluation & PDCA\n"
+            "5. Internal Jishuken 1 & 2 -> Board Presentation"
+        ),
+        "challenges": challenges,
+        "outlook_impl": [{"sno": 1, "learning": "", "observation": ""}],
+        "outlook_j2": [{"sno": 1, "learning": "", "observation": ""}],
+        "eval_3m": "",
+        "eval_kvp": "",
+        "eval_37": "",
+        "eval_38": "",
+        "eval_39": "",
+    }
+
+
+@batches_kaizen_bp.route('/api/presentation_board', methods=['GET', 'POST'])
+def manage_presentation_board():
+    conn = get_db()
+    ensure_app_schema(conn)
+    cursor = conn.cursor()
+
+    if request.method == 'GET':
+        viewer_no = str(request.args.get('viewer_emp_no') or request.args.get('supervisor') or '').strip()
+        target_emp_id = request.args.get('emp_id')
+        target_emp_no = str(request.args.get('emp_no') or '').strip()
+
+        viewer_row = None
+        if viewer_no:
+            vr = cursor.execute('SELECT * FROM employees WHERE UPPER(emp_no) = ?', (viewer_no.upper(),)).fetchone()
+            viewer_row = dict(vr) if vr else None
+        is_admin = is_tps_admin_user(viewer_row.get('hierarchy_role') if viewer_row else None, viewer_no)
+
+        roles_ph = ','.join(['?'] * len(TPS_ELIGIBLE_ROLES))
+        if is_admin:
+            assoc_rows = cursor.execute(
+                f"SELECT id, emp_no, name, hierarchy_role, working_area FROM employees WHERE hierarchy_role IN ({roles_ph}) ORDER BY name ASC",
+                list(TPS_ELIGIBLE_ROLES)
+            ).fetchall()
+        elif viewer_row:
+            allowed_nos = [viewer_row['emp_no']] + get_subordinate_emp_nos(cursor, viewer_row['emp_no'])
+            al_ph = ','.join(['?'] * len(allowed_nos))
+            assoc_rows = cursor.execute(
+                f"SELECT id, emp_no, name, hierarchy_role, working_area FROM employees WHERE emp_no IN ({al_ph}) AND hierarchy_role IN ({roles_ph}) ORDER BY name ASC",
+                allowed_nos + list(TPS_ELIGIBLE_ROLES)
+            ).fetchall()
+        else:
+            assoc_rows = []
+        associates = [dict(r) for r in assoc_rows]
+
+        saved_emp_ids = {
+            r['emp_id'] if isinstance(r, dict) else r[0]
+            for r in cursor.execute("SELECT emp_id FROM presentation_boards").fetchall()
+        }
+        for a in associates:
+            a['has_saved_board'] = a['id'] in saved_emp_ids
+
+        target_row = None
+        if target_emp_id and str(target_emp_id).isdigit():
+            tr = cursor.execute('SELECT * FROM employees WHERE id = ?', (int(target_emp_id),)).fetchone()
+            target_row = dict(tr) if tr else None
+        elif target_emp_no:
+            tr = cursor.execute('SELECT * FROM employees WHERE UPPER(emp_no) = ?', (target_emp_no.upper(),)).fetchone()
+            target_row = dict(tr) if tr else None
+        elif viewer_row and str(viewer_row.get('hierarchy_role') or '') in TPS_ELIGIBLE_ROLES:
+            target_row = viewer_row
+        elif associates:
+            tr = cursor.execute('SELECT * FROM employees WHERE id = ?', (associates[0]['id'],)).fetchone()
+            target_row = dict(tr) if tr else None
+
+        if not target_row:
+            conn.close()
+            return jsonify({
+                "success": True,
+                "target_emp": None,
+                "associates": associates,
+                "can_edit_associate_sheets": is_admin,
+                "can_edit_trainer_eval": is_admin,
+                "board": None,
+            })
+
+        # Enforce access scope
+        if not is_admin and viewer_row:
+            allowed_set = {viewer_row['emp_no']} | set(get_subordinate_emp_nos(cursor, viewer_row['emp_no']))
+            if target_row['emp_no'] not in allowed_set:
+                conn.close()
+                return jsonify({"success": False, "error": "Access Denied to this associate's Presentation Board."}), 403
+
+        pb_row = cursor.execute(
+            'SELECT * FROM presentation_boards WHERE emp_id = ?',
+            (target_row['id'],)
+        ).fetchone()
+
+        saved_at = None
+        updated_by = None
+        if pb_row:
+            pb = dict(pb_row)
+            saved_at = pb.get('updated_at')
+            updated_by = pb.get('updated_by')
+            try:
+                board_obj = json.loads(pb.get('board_json') or '{}')
+            except Exception:
+                board_obj = {}
+            default_obj = _build_default_presentation_board(cursor, target_row)
+            for k, v in default_obj.items():
+                if k not in board_obj or board_obj[k] is None:
+                    board_obj[k] = v
+        else:
+            board_obj = _build_default_presentation_board(cursor, target_row)
+
+        conn.close()
+        return jsonify({
+            "success": True,
+            "target_emp": {
+                "id": target_row['id'],
+                "emp_no": target_row['emp_no'],
+                "name": target_row['name'],
+                "hierarchy_role": target_row.get('hierarchy_role'),
+                "working_area": target_row.get('working_area'),
+            },
+            "associates": associates,
+            "can_edit_associate_sheets": True,
+            "can_edit_trainer_eval": is_admin,
+            "saved_at": saved_at,
+            "updated_by": updated_by,
+            "board": board_obj,
+        })
+
+    # POST save
+    data = request.get_json(silent=True) or {}
+    viewer_no = str(data.get('viewer_emp_no') or request.headers.get('X-User-Emp-No') or '').strip()
+    target_emp_id = data.get('emp_id')
+    target_emp_no = str(data.get('emp_no') or '').strip()
+    board_payload = data.get('board')
+    if not isinstance(board_payload, dict):
+        conn.close()
+        return jsonify({"success": False, "error": "Invalid board payload."}), 400
+
+    viewer_row = None
+    if viewer_no:
+        vr = cursor.execute('SELECT * FROM employees WHERE UPPER(emp_no) = ?', (viewer_no.upper(),)).fetchone()
+        viewer_row = dict(vr) if vr else None
+    is_admin = is_tps_admin_user(viewer_row.get('hierarchy_role') if viewer_row else None, viewer_no)
+
+    tr = None
+    if target_emp_id and str(target_emp_id).isdigit():
+        tr = cursor.execute('SELECT * FROM employees WHERE id = ?', (int(target_emp_id),)).fetchone()
+    elif target_emp_no:
+        tr = cursor.execute('SELECT * FROM employees WHERE UPPER(emp_no) = ?', (target_emp_no.upper(),)).fetchone()
+    if not tr:
+        conn.close()
+        return jsonify({"success": False, "error": "Target employee not found."}), 404
+    target_row = dict(tr)
+
+    if not is_admin:
+        if not viewer_row:
+            conn.close()
+            return jsonify({"success": False, "error": "Authentication required."}), 403
+        allowed_set = {viewer_row['emp_no']} | set(get_subordinate_emp_nos(cursor, viewer_row['emp_no']))
+        if target_row['emp_no'] not in allowed_set:
+            conn.close()
+            return jsonify({"success": False, "error": "Access Denied."}), 403
+
+    existing = cursor.execute('SELECT * FROM presentation_boards WHERE emp_id = ?', (target_row['id'],)).fetchone()
+    if not is_admin:
+        # Preserve Trainer/Master Trainer evaluation fields when edited by non-admin
+        prev_eval = {}
+        if existing:
+            try:
+                prev_eval = json.loads(dict(existing).get('board_json') or '{}')
+            except Exception:
+                prev_eval = {}
+        for ef in ('eval_3m', 'eval_kvp', 'eval_37', 'eval_38', 'eval_39'):
+            board_payload[ef] = prev_eval.get(ef, '')
+
+    now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    updater = f"{viewer_row['name']} (#{viewer_row['emp_no']})" if viewer_row else (viewer_no or target_row['emp_no'])
+    board_str = json.dumps(board_payload, ensure_ascii=False)
+
+    if existing:
+        cursor.execute('''
+            UPDATE presentation_boards
+            SET emp_no = ?, emp_name = ?, board_json = ?, updated_by = ?, updated_at = ?
+            WHERE emp_id = ?
+        ''', (target_row['emp_no'], target_row['name'], board_str, updater, now_str, target_row['id']))
+    else:
+        cursor.execute('''
+            INSERT INTO presentation_boards (emp_id, emp_no, emp_name, board_json, updated_by, updated_at, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        ''', (target_row['id'], target_row['emp_no'], target_row['name'], board_str, updater, now_str, now_str))
+
+    has_non_empty_challenge = any(
+        str(c.get('challenge') or '').strip()
+        for c in (board_payload.get('challenges') or [])
+    )
+    if has_non_empty_challenge:
+        cursor.execute('UPDATE employees SET assignment_status = 2 WHERE id = ? AND assignment_status < 2', (target_row['id'],))
+
+    conn.commit()
+    conn.close()
+    return jsonify({"success": True, "saved_at": now_str, "updated_by": updater})
+
+
+@batches_kaizen_bp.route('/api/presentation_board/export_pptx', methods=['POST'])
+def export_presentation_board_pptx():
+    data = request.get_json(silent=True) or {}
+    board = data.get('board')
+    emp_no = str(data.get('emp_no') or 'Associate').strip()
+    emp_name = str(data.get('emp_name') or '').strip()
+
+    if not isinstance(board, dict):
+        conn = get_db()
+        ensure_app_schema(conn)
+        cursor = conn.cursor()
+        emp_id = data.get('emp_id')
+        row = None
+        if emp_id and str(emp_id).isdigit():
+            row = cursor.execute('SELECT * FROM presentation_boards WHERE emp_id = ?', (int(emp_id),)).fetchone()
+        elif emp_no:
+            row = cursor.execute('SELECT * FROM presentation_boards WHERE UPPER(emp_no) = ?', (emp_no.upper(),)).fetchone()
+        if row:
+            rd = dict(row)
+            emp_name = emp_name or rd.get('emp_name') or ''
+            emp_no = rd.get('emp_no') or emp_no
+            try:
+                board = json.loads(rd.get('board_json') or '{}')
+            except Exception:
+                board = {}
+        conn.close()
+
+    if not isinstance(board, dict):
+        return jsonify({"success": False, "error": "Presentation board data missing."}), 400
+
+    pptx_bytes = build_presentation_pptx_bytes(board, emp_name=emp_name, emp_no=emp_no)
+    safe_no = "".join(ch for ch in emp_no if ch.isalnum() or ch in ('-', '_')) or 'Board'
+    return Response(
+        pptx_bytes,
+        mimetype='application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        headers={'Content-Disposition': f'attachment; filename="TPS_Presentation_Board_{safe_no}.pptx"'}
+    )
 
 # ==========================================
 # DEPARTMENT TPS NOMINATIONS / PROPOSALS (API-FED VIEW)

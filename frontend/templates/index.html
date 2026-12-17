@@ -49,10 +49,11 @@
 
     @media print {
       body * { visibility: hidden; }
-      #certificate-modal, #certificate-modal * { visibility: visible; }
-      #certificate-modal { position: absolute; left: 0; top: 0; width: 100%; }
-      #one-slide-presentation-modal, #one-slide-presentation-modal * { visibility: visible; }
-      #one-slide-presentation-modal { position: absolute; left: 0; top: 0; width: 100%; }
+      #certificate-modal:not(.hidden), #certificate-modal:not(.hidden) * { visibility: visible; }
+      #certificate-modal:not(.hidden) { position: absolute; left: 0; top: 0; width: 100%; }
+      #pb-print-target, #pb-print-target * { visibility: visible; }
+      #pb-print-target { position: absolute; left: 0; top: 0; width: 100%; }
+      .no-print { display: none !important; }
     }
 
     body {
@@ -1512,70 +1513,328 @@
       </div>
 
       <!-- ======================================================== -->
-      <!-- TAB 5: PRESENTATION BOARD (Komarigoto & 21 KVP)          -->
+      <!-- TAB 5: PRESENTATION BOARD (Action Learning Sheets -> Slides) -->
       <!-- ======================================================== -->
       <div id="tab-content-presentation-board" class="tab-content hidden space-y-4">
-        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+        <div class="ent-card p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 no-print">
           <div class="flex items-center space-x-2.5">
-            <span class="w-1 h-6 rounded-full bg-[#009D91]"></span>
+            <span class="w-1 h-7 rounded-full bg-[#009D91]"></span>
             <div>
               <h2 class="ent-page-title">Presentation Board</h2>
-              <p class="text-[13px] text-[#64748B]">A3 Problem Solving &amp; 21 Kaizen Viewpoints</p>
+              <p class="text-[12px] text-[#64748B]">Enter Action Learning Sheet details &rarr; Auto-generate Board Layout &amp; Presentation Slides</p>
             </div>
           </div>
-          <div class="flex items-center space-x-2">
-            <button onclick="openOneSlidePresentationModal()" class="bg-[#006BB6] hover:bg-[#0878CD] text-white px-4 py-2 rounded-lg text-xs font-semibold transition flex items-center space-x-2">
-              <i class="fa-solid fa-file-powerpoint"></i>
-              <span>1-Slide Presentation</span>
-              <span id="selected-kvp-badge-count" class="bg-white/20 px-2 py-0.5 rounded-full">0 selected</span>
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center gap-1.5 bg-[#F4F7FA] border border-[#CBD5E1] rounded-lg px-2.5 py-1.5">
+              <span class="text-[11px] font-semibold text-[#64748B]">Associate:</span>
+              <select id="pb-associate-select" onchange="switchPbAssociate()" class="bg-transparent text-xs font-semibold text-[#14243A] focus:outline-none max-w-[230px]">
+                <option value="">Loading...</option>
+              </select>
+            </div>
+            <span id="pb-save-status" class="text-[11px] font-medium text-[#64748B] px-2"></span>
+            <button type="button" onclick="savePresentationBoard()" id="btn-pb-save" class="bg-[#009D91] hover:opacity-90 text-white px-3.5 py-2 rounded-lg text-xs font-semibold transition flex items-center space-x-1.5">
+              <i class="fa-solid fa-floppy-disk"></i><span>Save Board</span>
             </button>
-            <button onclick="openAddKomarigotoModal()" class="bg-[#123D65] hover:bg-[#092746] text-white px-4 py-2 rounded-lg text-xs font-semibold transition flex items-center space-x-1.5">
-              <i class="fa-solid fa-plus"></i><span>Log Problem</span>
+            <button type="button" onclick="exportPresentationPptx()" id="btn-pb-pptx" class="bg-[#123D65] hover:bg-[#092746] text-white px-3.5 py-2 rounded-lg text-xs font-semibold transition flex items-center space-x-1.5">
+              <i class="fa-solid fa-file-powerpoint"></i><span>Download .pptx</span>
             </button>
           </div>
         </div>
 
-        <div class="ent-card p-4 sm:p-5 space-y-3">
-          <div class="flex justify-between items-center">
-            <div class="flex items-center space-x-2">
-              <span class="w-1 h-4 rounded-full bg-[#006BB6]"></span>
-              <h3 class="ent-card-title">21 Kaizen Viewpoints</h3>
-            </div>
-            <div class="flex items-center space-x-3">
-              <button onclick="clearKvpSelections()" class="text-xs text-[#64748B] hover:text-[#14243A] underline font-medium">Clear All</button>
-              <button onclick="openOneSlidePresentationModal()" class="px-3 py-1 bg-[#EBF3FB] text-[#006BB6] rounded-lg text-xs font-semibold border border-[#CBD5E1]">Build Slide &rarr;</button>
-            </div>
+        <!-- Workspace Mode Bar -->
+        <div class="flex flex-wrap items-center justify-between gap-2 no-print">
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="switchPbMode('entry')" id="pb-btn-mode-entry" class="px-3.5 py-2 rounded-lg text-xs font-semibold border border-[#006BB6] bg-[#006BB6] text-white">
+              1. Data Entry Sheets
+            </button>
+            <button type="button" onclick="switchPbMode('board')" id="pb-btn-mode-board" class="px-3.5 py-2 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white text-[#14243A] hover:bg-[#F4F7FA]">
+              2. Master Board Layout (1-Slide)
+            </button>
+            <button type="button" onclick="switchPbMode('deck')" id="pb-btn-mode-deck" class="px-3.5 py-2 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white text-[#14243A] hover:bg-[#F4F7FA]">
+              3. Presentation Slides (Deck)
+            </button>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" id="kvp-grid"></div>
         </div>
 
-        <div class="ent-card p-4 sm:p-5 space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center space-x-2">
-              <span class="w-1 h-4 rounded-full bg-[#F58220]"></span>
-              <h3 class="ent-card-title">Problem Log &amp; Visual Insights</h3>
+        <!-- MODE 1: STEP-BY-STEP EXCEL SHEET ENTRY -->
+        <div id="pb-view-entry" class="space-y-4">
+          <div class="ent-card p-2 flex gap-1.5 overflow-x-auto whitespace-nowrap custom-scrollbar">
+            <button type="button" onclick="setPbSheet(1)" id="pb-sheet-tab-1" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#006BB6] bg-[#006BB6] text-white">Sheet 2: Training &amp; Summary (1, 2, 3)</button>
+            <button type="button" onclick="setPbSheet(2)" id="pb-sheet-tab-2" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white text-[#14243A]">Sheet 3: 3.1 Komarigoto</button>
+            <button type="button" onclick="setPbSheet(3)" id="pb-sheet-tab-3" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white text-[#14243A]">Sheet 4: 3.2 &amp; 3.3 Countermeasures + 21 KVP</button>
+            <button type="button" onclick="setPbSheet(4)" id="pb-sheet-tab-4" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white text-[#14243A]">Sheet 5: 3.4 &amp; 3.5 Impact &amp; Plan</button>
+            <button type="button" onclick="setPbSheet(5)" id="pb-sheet-tab-5" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white text-[#14243A]">Sheet 6: 3.6 &amp; 7 Own Outlook</button>
+            <button type="button" onclick="setPbSheet(6)" id="pb-sheet-tab-6" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white text-[#14243A]">Sheet 7: 3.7&ndash;3.9 &amp; 5 Evaluation</button>
+          </div>
+
+          <!-- Sheet 2: 1, 2, 3 -->
+          <div id="pb-sheet-pane-1" class="ent-card p-4 sm:p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-2">
+              <h3 class="ent-card-title">1. Training Details, 2. Classroom Learning Summary &amp; 3. Action Learning Flow</h3>
+              <span class="text-xs text-[#64748B]">Auto-filled from batch record + editable takeaways</span>
             </div>
-            <div class="flex flex-wrap items-center gap-2 text-xs">
-              <span class="px-2.5 py-1 rounded-full bg-[#EBF3FB] text-[#006BB6] font-semibold">Total: <b id="komarigoto-viz-total">0</b></span>
-              <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-semibold">Feasible: <b id="komarigoto-viz-feasible">0</b></span>
-              <span class="px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 font-semibold">Impact: <b id="komarigoto-viz-impact">₹0</b></span>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+              <div class="border border-[#E2E8F0] rounded-lg p-3.5 bg-[#F8FAFC] space-y-2.5">
+                <div class="font-bold text-[#006BB6]">1. Training Details :-</div>
+                <label class="block">
+                  <span class="text-[#64748B] font-semibold">Associate &amp; Emp ID</span>
+                  <input id="pb-in-emp" oninput="pbSyncFields()" type="text" class="mt-1 w-full bg-white rounded-lg border border-[#CBD5E1] px-2.5 py-1.5 text-xs">
+                </label>
+                <label class="block">
+                  <span class="text-[#64748B] font-semibold">Program / Batch &amp; Dates</span>
+                  <input id="pb-in-batch" oninput="pbSyncFields()" type="text" class="mt-1 w-full bg-white rounded-lg border border-[#CBD5E1] px-2.5 py-1.5 text-xs">
+                </label>
+                <label class="block">
+                  <span class="text-[#64748B] font-semibold">Trainer / Venue</span>
+                  <input id="pb-in-trainer" oninput="pbSyncFields()" type="text" class="mt-1 w-full bg-white rounded-lg border border-[#CBD5E1] px-2.5 py-1.5 text-xs">
+                </label>
+              </div>
+              <div class="border border-[#E2E8F0] rounded-lg p-3.5 bg-[#F8FAFC] space-y-2.5">
+                <div class="font-bold text-[#006BB6]">2. Classroom Learning Summary :-</div>
+                <textarea id="pb-in-classroom" oninput="pbSyncFields()" rows="5" placeholder="Enter key classroom concepts learned (3M, 7 Wastes, Standardized Work, 21 KVP...)" class="w-full bg-white rounded-lg border border-[#CBD5E1] px-2.5 py-1.5 text-xs"></textarea>
+                <label class="block">
+                  <span class="text-[#64748B] font-semibold">Revision</span>
+                  <input id="pb-in-revision" oninput="pbSyncFields()" type="text" class="mt-1 w-full bg-white rounded-lg border border-[#CBD5E1] px-2.5 py-1.5 text-xs">
+                </label>
+              </div>
+              <div class="border border-[#E2E8F0] rounded-lg p-3.5 bg-[#F8FAFC] space-y-2.5">
+                <div class="font-bold text-[#006BB6]">3. Action Learning Flow :-</div>
+                <textarea id="pb-in-flow" oninput="pbSyncFields()" rows="7" placeholder="Steps of your 12-week Action Learning execution..." class="w-full bg-white rounded-lg border border-[#CBD5E1] px-2.5 py-1.5 text-xs"></textarea>
+              </div>
             </div>
           </div>
 
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div class="border border-[#E2E8F0] rounded-lg p-3.5 bg-[#F8FAFC]">
-              <div class="text-xs font-semibold text-[#14243A] mb-2">Problems by Status</div>
-              <div class="h-44"><canvas id="komarigotoStatusChart"></canvas></div>
+          <!-- Sheet 3: 3.1 Komarigoto -->
+          <div id="pb-sheet-pane-2" class="hidden ent-card p-4 sm:p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-2">
+              <div>
+                <h3 class="ent-card-title">3.1. Listing of own worksite KOMARIGOTO (Challenges) :-</h3>
+                <p class="text-xs text-[#64748B]">Sno, Worksite Challenges, Category (S/E/Q/P/C), Target vs Actual Condition, Impact &amp; Priority</p>
+              </div>
+              <button type="button" onclick="pbAddChallengeRow()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#006BB6] hover:bg-[#0878CD] text-white">+ Add Challenge Row</button>
             </div>
-            <div class="border border-[#E2E8F0] rounded-lg p-3.5 bg-[#F8FAFC]">
-              <div class="text-xs font-semibold text-[#14243A] mb-2">Problems by Category / Impact</div>
-              <div class="h-44"><canvas id="komarigotoCategoryChart"></canvas></div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs border-collapse border border-[#CBD5E1]">
+                <thead>
+                  <tr class="bg-[#F4F7FA] text-[#14243A] text-left">
+                    <th class="border border-[#CBD5E1] p-2 w-10 text-center">Sno</th>
+                    <th class="border border-[#CBD5E1] p-2 min-w-[200px]">Worksite Challenges</th>
+                    <th class="border border-[#CBD5E1] p-2 text-center" colspan="5">Category (S / E / Q / P / C)</th>
+                    <th class="border border-[#CBD5E1] p-2 min-w-[180px]">Current Condition (Target &amp; Actual)</th>
+                    <th class="border border-[#CBD5E1] p-2 min-w-[150px]">Impact</th>
+                    <th class="border border-[#CBD5E1] p-2 w-16 text-center">Priority</th>
+                    <th class="border border-[#CBD5E1] p-2 w-10 text-center">Del</th>
+                  </tr>
+                  <tr class="bg-[#F8FAFC] text-center text-[#64748B]">
+                    <th class="border border-[#CBD5E1] p-1"></th>
+                    <th class="border border-[#CBD5E1] p-1"></th>
+                    <th class="border border-[#CBD5E1] p-1 w-8">S</th>
+                    <th class="border border-[#CBD5E1] p-1 w-8">E</th>
+                    <th class="border border-[#CBD5E1] p-1 w-8">Q</th>
+                    <th class="border border-[#CBD5E1] p-1 w-8">P</th>
+                    <th class="border border-[#CBD5E1] p-1 w-8">C</th>
+                    <th class="border border-[#CBD5E1] p-1"></th>
+                    <th class="border border-[#CBD5E1] p-1"></th>
+                    <th class="border border-[#CBD5E1] p-1"></th>
+                    <th class="border border-[#CBD5E1] p-1"></th>
+                  </tr>
+                </thead>
+                <tbody id="pb-tbl-31-body"></tbody>
+              </table>
             </div>
           </div>
 
-          <div id="komarigoto-visual-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-            <div class="col-span-full p-6 text-center text-xs text-[#64748B] border border-dashed border-[#CBD5E1] rounded-lg">No problems logged yet. Use "+ Log Problem" above to visualize shop-floor challenges.</div>
+          <!-- Sheet 4: 3.2 & 3.3 Countermeasures + 21 KVP -->
+          <div id="pb-sheet-pane-3" class="hidden ent-card p-4 sm:p-5 space-y-3">
+            <div class="border-b border-[#E2E8F0] pb-2">
+              <h3 class="ent-card-title">3.2 Worksite Observation (by 21 KVP) &amp; 3.3 Applying TPS on KOMARIGOTO &lt;Probable Countermeasures &amp; Feasibility&gt;</h3>
+              <p class="text-xs text-[#64748B]">Challenges pull automatically from Sheet 3.1. Click KVP numbers (1&ndash;21; hover for description) directly inside each row.</p>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs border-collapse border border-[#CBD5E1]">
+                <thead>
+                  <tr class="bg-[#F4F7FA] text-[#14243A]">
+                    <th class="border border-[#CBD5E1] p-2 w-10 text-center">Sno</th>
+                    <th class="border border-[#CBD5E1] p-2 min-w-[170px] text-left">Challenges (Refer 3.1)</th>
+                    <th class="border border-[#CBD5E1] p-2 min-w-[235px] text-left">21 KVP Sheet (1&ndash;21)</th>
+                    <th class="border border-[#CBD5E1] p-2 min-w-[190px] text-left">Probable Countermeasures</th>
+                    <th class="border border-[#CBD5E1] p-2 w-11 text-center" title="Practicality / Process Feasible">P</th>
+                    <th class="border border-[#CBD5E1] p-2 w-11 text-center" title="Operational / Other Feasible">O</th>
+                    <th class="border border-[#CBD5E1] p-2 min-w-[150px] text-left">If not feasible, why ?</th>
+                  </tr>
+                </thead>
+                <tbody id="pb-tbl-33-body"></tbody>
+              </table>
+            </div>
           </div>
+
+          <!-- Sheet 5: 3.4 & 3.5 Impact & Plan -->
+          <div id="pb-sheet-pane-4" class="hidden ent-card p-4 sm:p-5 space-y-3">
+            <div class="border-b border-[#E2E8F0] pb-2">
+              <h3 class="ent-card-title">3.4 &amp; 3.5. Countermeasure Impact &amp; Implementation Plan :-</h3>
+              <p class="text-xs text-[#64748B]">Feasible rows pull from Sheet 3.3. Click timeline weeks (<b class="text-[#14243A]">N+1 W3&ndash;W4, N+2 W1&ndash;W4, N+3 W1&ndash;W4</b>) to mark execution schedule.</p>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs border-collapse border border-[#CBD5E1]">
+                <thead>
+                  <tr class="bg-[#F4F7FA] text-[#14243A]">
+                    <th class="border border-[#CBD5E1] p-2 w-10 text-center" rowspan="2">Sno</th>
+                    <th class="border border-[#CBD5E1] p-2 min-w-[180px] text-left" rowspan="2">Feasible Countermeasures</th>
+                    <th class="border border-[#CBD5E1] p-2 min-w-[140px] text-left" rowspan="2">Impact</th>
+                    <th class="border border-[#CBD5E1] p-2 w-16 text-center" rowspan="2">Priority<br>(1/2)</th>
+                    <th class="border border-[#CBD5E1] p-1 text-center" colspan="2">N+1</th>
+                    <th class="border border-[#CBD5E1] p-1 text-center" colspan="4">N+2</th>
+                    <th class="border border-[#CBD5E1] p-1 text-center" colspan="4">N+3</th>
+                    <th class="border border-[#CBD5E1] p-2 min-w-[130px] text-left" rowspan="2">Remarks</th>
+                  </tr>
+                  <tr class="bg-[#F8FAFC] text-center text-[#64748B]">
+                    <th class="border border-[#CBD5E1] p-1 w-8">W3</th>
+                    <th class="border border-[#CBD5E1] p-1 w-8">W4</th>
+                    <th class="border border-[#CBD5E1] p-1 w-8">W1</th>
+                    <th class="border border-[#CBD5E1] p-1 w-8">W2</th>
+                    <th class="border border-[#CBD5E1] p-1 w-8">W3</th>
+                    <th class="border border-[#CBD5E1] p-1 w-8">W4</th>
+                    <th class="border border-[#CBD5E1] p-1 w-8">W1</th>
+                    <th class="border border-[#CBD5E1] p-1 w-8">W2</th>
+                    <th class="border border-[#CBD5E1] p-1 w-8">W3</th>
+                    <th class="border border-[#CBD5E1] p-1 w-8">W4</th>
+                  </tr>
+                </thead>
+                <tbody id="pb-tbl-35-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Sheet 6: 3.6 & 7 Own Outlook -->
+          <div id="pb-sheet-pane-5" class="hidden ent-card p-4 sm:p-5 space-y-5">
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
+                <h3 class="ent-card-title">3.6. Own outlook after implementation :-</h3>
+                <button type="button" onclick="pbAddOutlookRow('impl')" class="px-2.5 py-1 rounded text-xs font-semibold bg-[#EBF3FB] text-[#006BB6] border border-[#CBD5E1]">+ Add Row</button>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs border-collapse border border-[#CBD5E1]">
+                  <thead>
+                    <tr class="bg-[#F4F7FA] text-left">
+                      <th class="border border-[#CBD5E1] p-2 w-12 text-center">Sno</th>
+                      <th class="border border-[#CBD5E1] p-2">My Learnings</th>
+                      <th class="border border-[#CBD5E1] p-2">Revised daily worksite observation (what will I observe from now onwards)</th>
+                      <th class="border border-[#CBD5E1] p-2 w-10 text-center">Del</th>
+                    </tr>
+                  </thead>
+                  <tbody id="pb-tbl-36-body"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
+                <h3 class="ent-card-title">7. Own outlook after involving in Jishuken-2 :-</h3>
+                <button type="button" onclick="pbAddOutlookRow('j2')" class="px-2.5 py-1 rounded text-xs font-semibold bg-[#EBF3FB] text-[#006BB6] border border-[#CBD5E1]">+ Add Row</button>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs border-collapse border border-[#CBD5E1]">
+                  <thead>
+                    <tr class="bg-[#F4F7FA] text-left">
+                      <th class="border border-[#CBD5E1] p-2 w-12 text-center">Sno</th>
+                      <th class="border border-[#CBD5E1] p-2">My Learnings</th>
+                      <th class="border border-[#CBD5E1] p-2">Revised daily worksite observation (what will I observe from now onwards)</th>
+                      <th class="border border-[#CBD5E1] p-2 w-10 text-center">Del</th>
+                    </tr>
+                  </thead>
+                  <tbody id="pb-tbl-7-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sheet 7: 3.7-3.9 & 5 Master Trainer Evaluation -->
+          <div id="pb-sheet-pane-6" class="hidden ent-card p-4 sm:p-5 space-y-4 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-2">
+              <h3 class="ent-card-title">5. Phase-1 &amp; 3.7&ndash;3.9 Jishuken Evaluation by Master Trainer</h3>
+              <span id="pb-eval-lock-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#EBF3FB] text-[#006BB6]">Trainer / Coordinator Editable</span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div class="border border-[#E2E8F0] rounded-lg p-3.5 bg-[#F8FAFC] space-y-2.5">
+                <div class="font-bold text-[#006BB6]">5. Phase-1 Evaluation by Master Trainer :-</div>
+                <label class="block">
+                  <span class="text-[#64748B] font-semibold">3M's Identification (Muda / Mura / Muri)</span>
+                  <textarea id="pb-in-eval-3m" oninput="pbSyncFields()" rows="2" class="mt-1 w-full bg-white rounded-lg border border-[#CBD5E1] p-2 text-xs"></textarea>
+                </label>
+                <label class="block">
+                  <span class="text-[#64748B] font-semibold">Usage of 21 KVP</span>
+                  <textarea id="pb-in-eval-kvp" oninput="pbSyncFields()" rows="2" class="mt-1 w-full bg-white rounded-lg border border-[#CBD5E1] p-2 text-xs"></textarea>
+                </label>
+              </div>
+              <div class="border border-[#E2E8F0] rounded-lg p-3.5 bg-[#F8FAFC] space-y-2.5">
+                <div class="font-bold text-[#006BB6]">3.7 &ndash; 3.9 Jishuken Evaluation Sheet Summary</div>
+                <label class="block">
+                  <span class="text-[#64748B] font-semibold">3.7. TPS Skill Demonstration in two Internal Jishukens</span>
+                  <input id="pb-in-eval-37" oninput="pbSyncFields()" type="text" class="mt-1 w-full bg-white rounded-lg border border-[#CBD5E1] p-2 text-xs">
+                </label>
+                <label class="block">
+                  <span class="text-[#64748B] font-semibold">3.8. Jishuken reporting (observation by Master Trainer)</span>
+                  <input id="pb-in-eval-38" oninput="pbSyncFields()" type="text" class="mt-1 w-full bg-white rounded-lg border border-[#CBD5E1] p-2 text-xs">
+                </label>
+                <label class="block">
+                  <span class="text-[#64748B] font-semibold">3.9. Overall Performance evaluation (by Master Trainer)</span>
+                  <input id="pb-in-eval-39" oninput="pbSyncFields()" type="text" class="mt-1 w-full bg-white rounded-lg border border-[#CBD5E1] p-2 text-xs">
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sheet Navigation & Generate Footer -->
+          <div class="ent-card p-3 flex flex-wrap items-center justify-between gap-2 no-print">
+            <div class="flex gap-2">
+              <button type="button" onclick="pbPrevSheet()" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white hover:bg-[#F4F7FA]">&larr; Previous Sheet</button>
+              <button type="button" onclick="pbNextSheet()" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white hover:bg-[#F4F7FA]">Next Sheet &rarr;</button>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="switchPbMode('board')" class="px-4 py-2 rounded-lg text-xs font-bold bg-[#006BB6] hover:bg-[#0878CD] text-white">
+                Generate Presentation Board &rarr;
+              </button>
+              <button type="button" onclick="switchPbMode('deck')" class="px-4 py-2 rounded-lg text-xs font-bold bg-[#123D65] hover:bg-[#092746] text-white">
+                Generate Slide Deck &rarr;
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- MODE 2: MASTER 1-SLIDE BOARD LAYOUT -->
+        <div id="pb-view-board" class="hidden space-y-3">
+          <div class="ent-card p-3 flex flex-wrap items-center justify-between gap-2 no-print">
+            <div class="flex items-center gap-2 text-xs">
+              <span class="font-semibold text-[#14243A]">Layout Variant:</span>
+              <button type="button" onclick="setPbBoardVariant('full')" id="pb-var-full" class="px-2.5 py-1 rounded text-xs font-semibold bg-[#006BB6] text-white">Full Board (1&ndash;3.9)</button>
+              <button type="button" onclick="setPbBoardVariant('phase1')" id="pb-var-phase1" class="px-2.5 py-1 rounded text-xs font-semibold bg-[#F4F7FA] text-[#14243A] border border-[#CBD5E1]">Phase-I Layout (1&ndash;3.6)</button>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="switchPbMode('entry')" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white">&larr; Edit Sheets</button>
+              <button type="button" onclick="pbPrintContainer('pb-master-board-card')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#009D91] text-white"><i class="fa-solid fa-print mr-1"></i>Print / Save PDF</button>
+              <button type="button" onclick="exportPresentationPptx()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#123D65] text-white"><i class="fa-solid fa-file-powerpoint mr-1"></i>Export .pptx</button>
+            </div>
+          </div>
+          <div id="pb-master-board-card" class="bg-white border-2 border-[#14243A] rounded-[10px] p-4 sm:p-5 space-y-3"></div>
+        </div>
+
+        <!-- MODE 3: AUTO-GENERATED MULTI-SLIDE DECK -->
+        <div id="pb-view-deck" class="hidden space-y-3">
+          <div class="ent-card p-3 flex flex-wrap items-center justify-between gap-2 no-print">
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="pbPrevSlide()" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white">&larr; Prev Slide</button>
+              <span id="pb-slide-counter" class="text-xs font-bold px-2 text-[#14243A]">Slide 1 / 7</span>
+              <button type="button" onclick="pbNextSlide()" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white">Next Slide &rarr;</button>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="switchPbMode('entry')" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white">&larr; Edit Sheets</button>
+              <button type="button" onclick="pbToggleDeckFullscreen()" id="pb-btn-fullscreen" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#006BB6] text-white">Fullscreen</button>
+              <button type="button" onclick="pbPrintContainer('pb-slide-stage')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#009D91] text-white"><i class="fa-solid fa-print mr-1"></i>Print Slide</button>
+              <button type="button" onclick="exportPresentationPptx()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#123D65] text-white"><i class="fa-solid fa-file-powerpoint mr-1"></i>Export .pptx</button>
+            </div>
+          </div>
+          <div id="pb-slide-pills" class="flex gap-1.5 overflow-x-auto whitespace-nowrap pb-1 no-print"></div>
+          <div id="pb-slide-stage" class="bg-white border-2 border-[#14243A] rounded-[10px] p-5 sm:p-6 min-h-[400px] flex flex-col justify-between shadow-sm"></div>
         </div>
       </div>
 
@@ -1838,68 +2097,6 @@
     </div>
   </div>
 
-  <!-- MODAL: ADD KOMARIGOTO -->
-  <div id="add-komarigoto-modal" class="fixed inset-0 bg-slate-900/45 hidden z-50 flex items-center justify-center p-3 sm:p-4">
-    <div class="ent-card max-w-lg w-full p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto custom-scrollbar shadow-xl">
-      <div class="flex justify-between items-center border-b border-[#E2E8F0] pb-2.5">
-        <h3 class="text-lg font-semibold text-[#14243A]">Log Worksite Komarigoto</h3>
-        <button onclick="closeAddKomarigotoModal()" class="text-[#64748B] hover:text-[#14243A]"><i class="fa-solid fa-xmark"></i></button>
-      </div>
-      <form id="komarigoto-form" onsubmit="submitKomarigoto(event)" class="space-y-3 text-[13px]">
-        <div>
-          <label class="block font-semibold text-[#14243A] mb-1">Associate</label>
-          <select id="modal-komarigoto-emp" class="w-full bg-white border border-[#CBD5E1] rounded-lg p-2"></select>
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block font-semibold text-[#14243A] mb-1">Machine / Station</label>
-            <input type="text" id="modal-komarigoto-machine" placeholder="e.g. OP-100" required class="w-full bg-white border border-[#CBD5E1] rounded-lg p-2">
-          </div>
-          <div>
-            <label class="block font-semibold text-[#14243A] mb-1">Estimated Savings (₹)</label>
-            <input type="number" id="modal-komarigoto-savings" placeholder="0" class="w-full bg-white border border-[#CBD5E1] rounded-lg p-2">
-          </div>
-        </div>
-        <div>
-          <label class="block font-semibold text-[#14243A] mb-1">Problem Description</label>
-          <textarea id="modal-komarigoto-problem" rows="2" required class="w-full bg-white border border-[#CBD5E1] rounded-lg p-2"></textarea>
-        </div>
-        <div>
-          <label class="block font-semibold text-[#14243A] mb-1">21 Kaizen Viewpoint</label>
-          <select id="modal-komarigoto-kvp" class="w-full bg-white border border-[#CBD5E1] rounded-lg p-2">
-            <option value="8">#8 - Double Job / Over inspection (Muda)</option>
-            <option value="1">#1 - Average cycle time more than Takt time (Muri)</option>
-            <option value="3">#3 - Poor ergonomics (Muri)</option>
-            <option value="12">#12 - Many times of returning (Muda)</option>
-          </select>
-        </div>
-        <div>
-          <label class="block font-semibold text-[#14243A] mb-1">Countermeasure Implemented</label>
-          <textarea id="modal-komarigoto-countermeasure" rows="2" required class="w-full bg-white border border-[#CBD5E1] rounded-lg p-2"></textarea>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="block font-semibold text-[#14243A] mb-1">Status</label>
-            <select id="modal-komarigoto-status" onchange="toggleModalKomarigotoCtrl()" class="w-full bg-white border border-[#CBD5E1] rounded-lg p-2">
-              <option value="Not Started">Not Started</option>
-              <option value="UnderProgress">UnderProgress</option>
-              <option value="Completed">Completed</option>
-            </select>
-          </div>
-          <div id="modal-komarigoto-ctrl-wrap" class="hidden">
-            <label class="block font-semibold text-[#14243A] mb-1">Kaizen Control Number <span class="text-[#DC2626]">*</span></label>
-            <input type="text" id="modal-komarigoto-ctrl" placeholder="e.g. SUG-2026-001" class="w-full bg-white border border-[#CBD5E1] rounded-lg p-2 font-mono uppercase">
-          </div>
-        </div>
-        <div id="modal-komarigoto-error" class="hidden p-2.5 rounded-lg bg-red-50 border border-red-200 text-[#DC2626] text-xs font-medium"></div>
-        <div class="flex justify-end space-x-2 pt-2 border-t border-[#E2E8F0]">
-          <button type="button" onclick="closeAddKomarigotoModal()" class="px-4 py-2 rounded-lg bg-[#F4F7FA] text-[#14243A] font-semibold">Cancel</button>
-          <button type="submit" class="px-4 py-2 rounded-lg bg-[#006BB6] text-white font-semibold">Save Record</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
   <!-- MODAL: DIGITAL CERTIFICATE (TIEI BILINGUAL ACHIEVEMENT TEMPLATE) -->
   <div id="certificate-modal" class="fixed inset-0 bg-slate-900/55 hidden z-50 flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
     <div class="bg-white rounded-md max-w-[660px] w-full p-3 sm:p-4 shadow-2xl relative my-auto">
@@ -2031,100 +2228,6 @@
       <div class="flex justify-end space-x-2 mt-3 print:hidden">
         <button onclick="window.print()" class="px-4 py-2 bg-[#006BB6] hover:bg-[#0878CD] text-white rounded-lg font-semibold text-xs transition"><i class="fa-solid fa-print mr-1.5"></i>Print</button>
         <button onclick="closeCertificateModal()" class="px-4 py-2 bg-[#F4F7FA] hover:bg-slate-200 text-[#14243A] rounded-lg font-semibold text-xs transition">Close</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL: 1-SLIDE PRESENTATION (A3) -->
-  <div id="one-slide-presentation-modal" class="fixed inset-0 bg-slate-900/50 hidden z-50 flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-    <div id="one-slide-container" class="bg-[#F4F7FA] rounded-[10px] max-w-5xl w-full p-4 sm:p-5 shadow-2xl space-y-3 my-auto border border-[#CBD5E1]">
-      <div class="ent-card p-3 flex flex-wrap justify-between items-center gap-2 print:hidden">
-        <h3 class="ent-card-title text-base">1-Slide Presentation Board</h3>
-        <div class="flex items-center space-x-2">
-          <button onclick="toggleSlideEditDrawer()" class="px-3 py-1.5 bg-[#EBF3FB] text-[#006BB6] border border-[#CBD5E1] rounded-lg text-xs font-semibold">Edit Content</button>
-          <button onclick="toggleSlideFullscreen()" class="px-3 py-1.5 bg-[#123D65] text-white rounded-lg text-xs font-semibold" id="btn-slide-fullscreen-label">Fullscreen</button>
-          <button onclick="printOneSlide()" class="px-3 py-1.5 bg-[#009D91] text-white rounded-lg text-xs font-semibold">Print / PDF</button>
-          <button onclick="closeOneSlideModal()" class="w-8 h-8 bg-[#F4F7FA] text-[#64748B] rounded-lg flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
-        </div>
-      </div>
-
-      <div id="slide-edit-drawer" class="hidden ent-card p-4 text-xs space-y-3 print:hidden">
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          <div><label class="block font-semibold mb-1">Presentation Title</label><input type="text" id="edit-slide-title" class="w-full border border-[#CBD5E1] rounded-lg p-2" value="Standardized Work &amp; Waste Elimination"></div>
-          <div><label class="block font-semibold mb-1">Station / Machine</label><input type="text" id="edit-slide-station" class="w-full border border-[#CBD5E1] rounded-lg p-2" value="GD Machining Line"></div>
-          <div><label class="block font-semibold mb-1">Reviewer</label><input type="text" id="edit-slide-reviewer" class="w-full border border-[#CBD5E1] rounded-lg p-2" value="Department Leadership"></div>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <div><label class="block font-semibold mb-1">Problem Observed</label><textarea id="edit-slide-problem" rows="2" class="w-full border border-[#CBD5E1] rounded-lg p-2">Describe cycle bottleneck or abnormal condition.</textarea></div>
-          <div><label class="block font-semibold mb-1">Countermeasures Applied</label><textarea id="edit-slide-countermeasure" rows="2" class="w-full border border-[#CBD5E1] rounded-lg p-2">Point-of-use tool improvement and standardized sequence.</textarea></div>
-        </div>
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          <div><label class="block font-semibold mb-1">Cycle Time</label><input type="text" id="edit-slide-cycletime" class="w-full border border-[#CBD5E1] rounded-lg p-2" value="Improved"></div>
-          <div><label class="block font-semibold mb-1">Walking Saved</label><input type="text" id="edit-slide-walking" class="w-full border border-[#CBD5E1] rounded-lg p-2" value="Reduced"></div>
-          <div><label class="block font-semibold mb-1">Annual Savings</label><input type="text" id="edit-slide-savings" class="w-full border border-[#CBD5E1] rounded-lg p-2" value="₹ 0 / yr"></div>
-          <div><label class="block font-semibold mb-1">Safety</label><input type="text" id="edit-slide-ergo" class="w-full border border-[#CBD5E1] rounded-lg p-2" value="Safe"></div>
-        </div>
-        <div class="flex justify-end"><button type="button" onclick="applySlideCustomEdits()" class="px-4 py-1.5 bg-[#006BB6] text-white rounded-lg font-semibold">Apply</button></div>
-      </div>
-
-      <div id="printable-one-slide" class="bg-white rounded-[10px] border-2 border-[#14243A] p-5 text-[#14243A] space-y-3 print:border-none">
-        <div class="border-b-2 border-[#14243A] pb-3 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
-          <div class="flex items-center space-x-3">
-            <img src="/static/img/tiei_logo.png" alt="TIEI Logo" class="h-8 object-contain">
-            <div class="border-l border-[#CBD5E1] pl-3">
-              <div class="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">Toyota Industries Engine India</div>
-              <h2 id="slide-display-title" class="text-base font-bold text-[#14243A]">Gemba Kaizen: Standardized Work &amp; Problem Solving</h2>
-            </div>
-          </div>
-          <div class="text-right text-xs bg-[#F4F7FA] p-2 rounded-lg border border-[#E2E8F0]">
-            <div><b>Presenter:</b> <span id="slide-display-presenter">-</span> (<span id="slide-display-empno">#-</span>)</div>
-            <div><b>Area:</b> <span id="slide-display-area">GD Division</span></div>
-            <div><b>Reviewer:</b> <span id="slide-display-reviewer">Leadership</span></div>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-          <div class="bg-[#F4F7FA] p-3 rounded-lg border border-[#CBD5E1] space-y-1.5">
-            <div class="font-bold text-[#006BB6] uppercase border-b border-[#E2E8F0] pb-1">1. Standard Work</div>
-            <div class="p-1.5 bg-white rounded border border-[#E2E8F0]"><b>Slip 1:</b> Process Capacity Sheet</div>
-            <div class="p-1.5 bg-white rounded border border-[#E2E8F0]"><b>Slip 2:</b> Standard Work Combination</div>
-            <div class="p-1.5 bg-white rounded border border-[#E2E8F0]"><b>Slip 3:</b> Standard Work Sheet</div>
-          </div>
-          <div class="bg-[#F4F7FA] p-3 rounded-lg border border-[#CBD5E1] space-y-1.5">
-            <div class="font-bold text-[#006BB6] uppercase border-b border-[#E2E8F0] pb-1">2. Problem / Observation</div>
-            <div id="slide-display-station" class="font-semibold bg-white p-1.5 rounded border border-[#E2E8F0]">Station</div>
-            <div id="slide-display-problem" class="bg-white p-2 rounded border border-[#E2E8F0]">Observation details</div>
-          </div>
-          <div class="bg-[#F4F7FA] p-3 rounded-lg border border-[#CBD5E1] space-y-1.5">
-            <div class="flex justify-between items-center border-b border-[#E2E8F0] pb-1">
-              <span class="font-bold text-[#006BB6] uppercase">3. 21 Kaizen Viewpoints</span>
-              <span id="slide-kvp-count-pill" class="text-[10px] font-mono px-2 py-0.5 bg-[#006BB6] text-white rounded font-semibold">0</span>
-            </div>
-            <div id="slide-selected-kvp-chips" class="space-y-1 max-h-36 overflow-y-auto"></div>
-          </div>
-          <div class="bg-[#F4F7FA] p-3 rounded-lg border border-[#CBD5E1] space-y-1.5">
-            <div class="font-bold text-[#F58220] uppercase border-b border-[#E2E8F0] pb-1">4. Root Cause Analysis</div>
-            <div class="bg-white p-2 rounded border border-[#E2E8F0]">Structured 5-Why root cause investigation conducted at Gemba.</div>
-          </div>
-          <div class="bg-[#F4F7FA] p-3 rounded-lg border border-[#CBD5E1] space-y-1.5">
-            <div class="font-bold text-[#F58220] uppercase border-b border-[#E2E8F0] pb-1">5. Countermeasures</div>
-            <div id="slide-display-countermeasure" class="bg-white p-2 rounded border border-[#E2E8F0]">Implemented improvements and revised standard work.</div>
-          </div>
-          <div class="bg-[#F4F7FA] p-3 rounded-lg border border-[#CBD5E1] space-y-2">
-            <div class="font-bold text-[#009D91] uppercase border-b border-[#E2E8F0] pb-1">6. Results &amp; Impact</div>
-            <div class="grid grid-cols-2 gap-1.5 text-center">
-              <div class="bg-white p-1.5 rounded border border-[#E2E8F0]"><span class="text-[#64748B] block text-[9px]">Cycle Time</span><span id="slide-display-cycletime" class="font-bold text-[#006BB6]">-</span></div>
-              <div class="bg-white p-1.5 rounded border border-[#E2E8F0]"><span class="text-[#64748B] block text-[9px]">Walking</span><span id="slide-display-walking" class="font-bold text-[#009D91]">-</span></div>
-              <div class="bg-white p-1.5 rounded border border-[#E2E8F0]"><span class="text-[#64748B] block text-[9px]">Savings</span><span id="slide-display-savings" class="font-bold text-[#10B981]">-</span></div>
-              <div class="bg-white p-1.5 rounded border border-[#E2E8F0]"><span class="text-[#64748B] block text-[9px]">Safety</span><span id="slide-display-ergo" class="font-bold text-[#F58220]">-</span></div>
-            </div>
-            <div class="grid grid-cols-3 gap-1 text-center text-[10px]">
-              <div class="bg-white p-1 rounded border border-[#E2E8F0]"><div class="text-[#64748B]">Prepared</div><div id="slide-sign-prepared" class="font-bold truncate">-</div></div>
-              <div class="bg-white p-1 rounded border border-[#E2E8F0]"><div class="text-[#64748B]">Verified</div><div id="slide-sign-verified" class="font-bold truncate">-</div></div>
-              <div class="bg-white p-1 rounded border border-[#E2E8F0]"><div class="text-[#64748B]">Approved</div><div class="font-bold text-[#10B981]">TPS Coord</div></div>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
   </div>
@@ -4194,8 +4297,8 @@
         fetchBatches();
       } else if (tabId === 'presentation-board') {
         if (window._isMonitorOnlyUser) { showTab('dashboard'); return; }
-        if (!kvpData.length) fetchKVP();
-        fetchKomarigoto();
+        if (!kvpData.length) await fetchKVP();
+        loadPresentationBoardTab();
       } else if (tabId === 'skill-matrix') {
         loadSkillMatrixTab();
       } else if (tabId === 'kaizen-amrut') {
@@ -5122,257 +5225,718 @@
     }
 
     // ==========================================
-    // KVP, KAIZENS & CERTIFICATES
+    // PRESENTATION BOARD (Action Learning Sheets -> Auto Slides)
     // ==========================================
-    let selectedKvpIds = new Set();
-    let isSlideFullscreen = false;
+    const PB_WEEKS = ['N1W3', 'N1W4', 'N2W1', 'N2W2', 'N2W3', 'N2W4', 'N3W1', 'N3W2', 'N3W3', 'N3W4'];
+    const PB_WEEK_LABELS = ['N+1 W3', 'N+1 W4', 'N+2 W1', 'N+2 W2', 'N+2 W3', 'N+2 W4', 'N+3 W1', 'N+3 W2', 'N+3 W3', 'N+3 W4'];
+    let pbState = {
+      targetEmp: null,
+      associates: [],
+      canEditEval: false,
+      board: null,
+      mode: 'entry',
+      sheet: 1,
+      boardVariant: 'full',
+      slideIdx: 0,
+      isFullscreen: false,
+    };
 
     async function fetchKVP() {
       try {
         kvpData = await (await fetch('/api/viewpoints_21')).json();
-        renderKVPGrid();
-        renderSlideKvpChips();
       } catch (e) { console.error(e); }
     }
 
-    function renderKVPGrid() {
-      const grid = document.getElementById('kvp-grid');
-      if (!grid || !kvpData) return;
-      grid.innerHTML = kvpData.map(k => {
-        const sel = selectedKvpIds.has(k.id);
-        let badge = 'bg-slate-100 text-[#64748B]';
-        if (k.category === 'Muri') badge = 'bg-red-100 text-[#DC2626]';
-        if (k.category === 'Mura') badge = 'bg-orange-100 text-[#F58220]';
-        if (k.category === 'Muda') badge = 'bg-[#EBF3FB] text-[#006BB6]';
-        return `
-          <div onclick="toggleKvpSelection(${k.id})" class="p-3.5 rounded-lg border ${sel ? 'border-[#0878CD] bg-[#EBF3FB]/60' : 'border-[#E2E8F0] bg-white hover:border-[#006BB6]/50'} cursor-pointer transition flex flex-col justify-between">
-            <div>
-              <div class="flex justify-between items-center mb-1.5"><span class="font-mono font-bold text-[#14243A]">#${k.id}</span><div class="flex items-center gap-2"><span class="text-[10px] px-2 py-0.5 rounded font-semibold uppercase ${badge}">${k.category} &bull; ${k.subcategory}</span><input type="checkbox" ${sel ? 'checked' : ''} class="pointer-events-none"></div></div>
-              <div class="font-semibold text-[#14243A] text-sm mb-1">${k.name}</div>
-              <div class="text-xs text-[#64748B]">${k.desc}</div>
-            </div>
-          </div>`;
-      }).join('');
-      const b = document.getElementById('selected-kvp-badge-count');
-      if (b) b.innerText = `${selectedKvpIds.size} selected`;
+    function pbEsc(v) {
+      return String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
 
-    function toggleKvpSelection(id) { if (selectedKvpIds.has(id)) selectedKvpIds.delete(id); else selectedKvpIds.add(id); renderKVPGrid(); renderSlideKvpChips(); }
-    function clearKvpSelections() { selectedKvpIds.clear(); renderKVPGrid(); renderSlideKvpChips(); }
-
-    function renderSlideKvpChips() {
-      const c = document.getElementById('slide-selected-kvp-chips');
-      const p = document.getElementById('slide-kvp-count-pill');
-      if (p) p.innerText = `${selectedKvpIds.size}`;
-      if (!c) return;
-      const list = (kvpData || []).filter(k => selectedKvpIds.has(k.id));
-      c.innerHTML = list.length ? list.map(k => `<div class="px-2 py-1 rounded text-[11px] font-semibold bg-white border border-[#E2E8F0] flex justify-between"><span class="font-mono text-[#006BB6]">#${k.id}</span><span class="truncate ml-2">${k.name}</span></div>`).join('') : '<div class="text-xs text-[#64748B] italic">No viewpoints selected.</div>';
+    function pbKvpTooltip(num) {
+      const k = (kvpData || []).find(x => Number(x.id) === Number(num));
+      return k ? `#${k.id} (${k.category}): ${k.name}` : `KVP #${num}`;
     }
 
-    function openOneSlidePresentationModal() {
-      if (currentUser) {
-        document.getElementById('slide-display-presenter').innerText = currentUser.name;
-        document.getElementById('slide-display-empno').innerText = `#${currentUser.emp_no}`;
-        document.getElementById('slide-display-area').innerText = currentUser.working_area || 'GD Division';
-        document.getElementById('slide-display-reviewer').innerText = currentUser.boss_name || 'Leadership';
-        document.getElementById('slide-sign-prepared').innerText = currentUser.name;
-        document.getElementById('slide-sign-verified').innerText = currentUser.boss_name ? currentUser.boss_name.split('(')[0].trim() : 'Leadership';
-      }
-      renderSlideKvpChips();
-      document.getElementById('one-slide-presentation-modal').classList.remove('hidden');
-    }
-    function closeOneSlideModal() { document.getElementById('one-slide-presentation-modal').classList.add('hidden'); }
-    function toggleSlideFullscreen() {
-      const el = document.getElementById('one-slide-container');
-      isSlideFullscreen = !isSlideFullscreen;
-      el.classList.toggle('max-w-5xl', !isSlideFullscreen);
-      el.classList.toggle('fixed', isSlideFullscreen);
-      el.classList.toggle('inset-0', isSlideFullscreen);
-      el.classList.toggle('z-50', isSlideFullscreen);
-    }
-    function printOneSlide() { window.print(); }
-    function toggleSlideEditDrawer() { document.getElementById('slide-edit-drawer').classList.toggle('hidden'); }
-    function applySlideCustomEdits() {
-      [['edit-slide-title','slide-display-title'],['edit-slide-station','slide-display-station'],['edit-slide-reviewer','slide-display-reviewer'],['edit-slide-problem','slide-display-problem'],['edit-slide-countermeasure','slide-display-countermeasure'],['edit-slide-cycletime','slide-display-cycletime'],['edit-slide-walking','slide-display-walking'],['edit-slide-savings','slide-display-savings'],['edit-slide-ergo','slide-display-ergo']].forEach(([s, d]) => {
-        const v = document.getElementById(s).value.trim(); if (v) document.getElementById(d).innerText = v;
-      });
-      toggleSlideEditDrawer();
-    }
-    function toggleModalKomarigotoCtrl() {
-      const st = document.getElementById('modal-komarigoto-status')?.value;
-      const wrap = document.getElementById('modal-komarigoto-ctrl-wrap');
-      if (wrap) wrap.classList.toggle('hidden', st !== 'Completed');
-    }
-    function openAddKomarigotoModal() {
-      const err = document.getElementById('modal-komarigoto-error');
-      if (err) err.classList.add('hidden');
-      toggleModalKomarigotoCtrl();
-      document.getElementById('add-komarigoto-modal').classList.remove('hidden');
-    }
-    function closeAddKomarigotoModal() { document.getElementById('add-komarigoto-modal').classList.add('hidden'); }
-    async function submitKomarigoto(e) {
-      e.preventDefault();
-      const errEl = document.getElementById('modal-komarigoto-error');
-      if (errEl) errEl.classList.add('hidden');
-      const st = document.getElementById('modal-komarigoto-status')?.value || 'Not Started';
-      const ctrlNo = (document.getElementById('modal-komarigoto-ctrl')?.value || '').trim().toUpperCase();
-      if (st === 'Completed' && !ctrlNo) {
-        if (errEl) { errEl.innerText = 'Please enter the Kaizen Control Number to mark as Completed.'; errEl.classList.remove('hidden'); }
-        return;
-      }
-      const res = await fetch('/api/komarigoto', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          emp_id: document.getElementById('modal-komarigoto-emp').value,
-          challenge: document.getElementById('modal-komarigoto-problem').value,
-          impact: document.getElementById('modal-komarigoto-savings').value || '0',
-          viewpoints_21: document.getElementById('modal-komarigoto-kvp').value,
-          countermeasures: document.getElementById('modal-komarigoto-countermeasure').value,
-          status: st,
-          kaizen_control_no: ctrlNo
-        })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        if (errEl) { errEl.innerText = data.error || 'Failed to save problem record.'; errEl.classList.remove('hidden'); }
-        return;
-      }
-      closeAddKomarigotoModal();
-      document.getElementById('komarigoto-form').reset();
-      fetchKomarigoto();
-      fetchStats(currentUser?.emp_no || 'TPS001');
-    }
+    async function loadPresentationBoardTab(empIdOverride = null) {
+      if (!currentUser) return;
+      const statusEl = document.getElementById('pb-save-status');
+      if (statusEl) statusEl.innerText = 'Loading...';
+      try {
+        let url = `/api/presentation_board?viewer_emp_no=${encodeURIComponent(currentUser.emp_no)}`;
+        if (empIdOverride) url += `&emp_id=${encodeURIComponent(empIdOverride)}`;
+        else if (pbState.targetEmp?.id) url += `&emp_id=${encodeURIComponent(pbState.targetEmp.id)}`;
 
-    async function updateProblemStatus(komId, newStatus) {
-      let ctrlNo = '';
-      if (newStatus === 'Completed') {
-        ctrlNo = (prompt('Enter Approved Kaizen Control Number to mark as Completed:') || '').trim().toUpperCase();
-        if (!ctrlNo) {
-          fetchKomarigoto();
+        const res = await fetch(url);
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          if (statusEl) statusEl.innerText = data.error || 'Unable to load';
           return;
         }
+        pbState.associates = data.associates || [];
+        pbState.targetEmp = data.target_emp;
+        pbState.canEditEval = !!data.can_edit_trainer_eval;
+        pbState.board = data.board || null;
+
+        const sel = document.getElementById('pb-associate-select');
+        if (sel) {
+          sel.innerHTML = pbState.associates.length
+            ? pbState.associates.map(a => `<option value="${a.id}">${pbEsc(a.name)} (#${pbEsc(a.emp_no)})${a.has_saved_board ? ' [Saved]' : ''}</option>`).join('')
+            : '<option value="">No eligible associates</option>';
+          if (pbState.targetEmp?.id) sel.value = String(pbState.targetEmp.id);
+        }
+        if (statusEl) {
+          statusEl.innerText = data.saved_at ? `Saved: ${data.saved_at}` : 'Draft (not saved yet)';
+        }
+        pbHydrateFormInputs();
+        renderPbTables();
+        if (pbState.mode === 'board') renderPbMasterBoard();
+        if (pbState.mode === 'deck') renderPbDeck();
+      } catch (err) {
+        console.error('Presentation Board load error:', err);
+        if (statusEl) statusEl.innerText = 'Load failed';
       }
+    }
+
+    function switchPbAssociate() {
+      const val = document.getElementById('pb-associate-select')?.value;
+      if (val) loadPresentationBoardTab(val);
+    }
+
+    function pbHydrateFormInputs() {
+      const b = pbState.board;
+      if (!b) return;
+      document.getElementById('pb-in-emp').value = b.training_associate || '';
+      document.getElementById('pb-in-batch').value = b.training_batch || '';
+      document.getElementById('pb-in-trainer').value = b.training_trainer || '';
+      document.getElementById('pb-in-classroom').value = b.classroom_summary || '';
+      document.getElementById('pb-in-revision').value = b.revision || '';
+      document.getElementById('pb-in-flow').value = b.action_learning_flow || '';
+      document.getElementById('pb-in-eval-3m').value = b.eval_3m || '';
+      document.getElementById('pb-in-eval-kvp').value = b.eval_kvp || '';
+      document.getElementById('pb-in-eval-37').value = b.eval_37 || '';
+      document.getElementById('pb-in-eval-38').value = b.eval_38 || '';
+      document.getElementById('pb-in-eval-39').value = b.eval_39 || '';
+
+      const lockEval = !pbState.canEditEval;
+      ['pb-in-eval-3m', 'pb-in-eval-kvp', 'pb-in-eval-37', 'pb-in-eval-38', 'pb-in-eval-39'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.readOnly = lockEval;
+          el.classList.toggle('bg-slate-100', lockEval);
+          el.classList.toggle('text-[#64748B]', lockEval);
+        }
+      });
+      const badge = document.getElementById('pb-eval-lock-badge');
+      if (badge) {
+        badge.innerText = lockEval ? 'View Only (Trainer / Coordinator fills this)' : 'Trainer / Coordinator Editable';
+      }
+    }
+
+    function pbSyncFields() {
+      if (!pbState.board) return;
+      const b = pbState.board;
+      b.training_associate = document.getElementById('pb-in-emp')?.value || '';
+      b.training_batch = document.getElementById('pb-in-batch')?.value || '';
+      b.training_trainer = document.getElementById('pb-in-trainer')?.value || '';
+      b.classroom_summary = document.getElementById('pb-in-classroom')?.value || '';
+      b.revision = document.getElementById('pb-in-revision')?.value || '';
+      b.action_learning_flow = document.getElementById('pb-in-flow')?.value || '';
+      if (pbState.canEditEval) {
+        b.eval_3m = document.getElementById('pb-in-eval-3m')?.value || '';
+        b.eval_kvp = document.getElementById('pb-in-eval-kvp')?.value || '';
+        b.eval_37 = document.getElementById('pb-in-eval-37')?.value || '';
+        b.eval_38 = document.getElementById('pb-in-eval-38')?.value || '';
+        b.eval_39 = document.getElementById('pb-in-eval-39')?.value || '';
+      }
+    }
+
+    function switchPbMode(mode) {
+      pbSyncFields();
+      pbState.mode = mode;
+      ['entry', 'board', 'deck'].forEach(m => {
+        document.getElementById(`pb-view-${m}`)?.classList.toggle('hidden', m !== mode);
+        const btn = document.getElementById(`pb-btn-mode-${m}`);
+        if (btn) {
+          btn.classList.toggle('bg-[#006BB6]', m === mode);
+          btn.classList.toggle('text-white', m === mode);
+          btn.classList.toggle('border-[#006BB6]', m === mode);
+          btn.classList.toggle('bg-white', m !== mode);
+          btn.classList.toggle('text-[#14243A]', m !== mode);
+          btn.classList.toggle('border-[#CBD5E1]', m !== mode);
+        }
+      });
+      if (mode === 'board') renderPbMasterBoard();
+      if (mode === 'deck') renderPbDeck();
+    }
+
+    function setPbSheet(n) {
+      pbSyncFields();
+      pbState.sheet = n;
+      for (let i = 1; i <= 6; i++) {
+        document.getElementById(`pb-sheet-pane-${i}`)?.classList.toggle('hidden', i !== n);
+        const t = document.getElementById(`pb-sheet-tab-${i}`);
+        if (t) {
+          t.classList.toggle('bg-[#006BB6]', i === n);
+          t.classList.toggle('text-white', i === n);
+          t.classList.toggle('border-[#006BB6]', i === n);
+          t.classList.toggle('bg-white', i !== n);
+          t.classList.toggle('text-[#14243A]', i !== n);
+          t.classList.toggle('border-[#CBD5E1]', i !== n);
+        }
+      }
+      renderPbTables();
+    }
+    function pbNextSheet() { if (pbState.sheet < 6) setPbSheet(pbState.sheet + 1); }
+    function pbPrevSheet() { if (pbState.sheet > 1) setPbSheet(pbState.sheet - 1); }
+
+    function pbAddChallengeRow() {
+      if (!pbState.board) return;
+      const list = pbState.board.challenges = pbState.board.challenges || [];
+      list.push({
+        sno: list.length + 1,
+        challenge: '',
+        cat: { S: false, E: false, Q: false, P: true, C: false },
+        target: 'Target: ',
+        actual: 'Actual: ',
+        impact: '',
+        priority: list.length + 1,
+        kvps: [],
+        countermeasure: '',
+        feasible_p: true,
+        feasible_o: false,
+        unfeasible_reason: '',
+        cm_impact: '',
+        cm_priority: 1,
+        timeline: {},
+        remarks: ''
+      });
+      renderPbTables();
+    }
+
+    function pbDeleteChallengeRow(idx) {
+      if (!pbState.board?.challenges) return;
+      if (pbState.board.challenges.length <= 1) return;
+      pbState.board.challenges.splice(idx, 1);
+      renderPbTables();
+    }
+
+    function pbToggleKvp(cIdx, num) {
+      const ch = pbState.board?.challenges?.[cIdx];
+      if (!ch) return;
+      ch.kvps = ch.kvps || [];
+      const pos = ch.kvps.indexOf(num);
+      if (pos >= 0) ch.kvps.splice(pos, 1); else ch.kvps.push(num);
+      ch.kvps.sort((a, b) => a - b);
+      renderPbTables();
+    }
+
+    function pbAddOutlookRow(which) {
+      if (!pbState.board) return;
+      const key = which === 'j2' ? 'outlook_j2' : 'outlook_impl';
+      const arr = pbState.board[key] = pbState.board[key] || [];
+      arr.push({ sno: arr.length + 1, learning: '', observation: '' });
+      renderPbTables();
+    }
+
+    function pbDeleteOutlookRow(which, idx) {
+      const key = which === 'j2' ? 'outlook_j2' : 'outlook_impl';
+      const arr = pbState.board?.[key];
+      if (!arr || arr.length <= 1) return;
+      arr.splice(idx, 1);
+      renderPbTables();
+    }
+
+    function renderPbTables() {
+      const b = pbState.board;
+      if (!b) return;
+      const challenges = b.challenges || [];
+
+      const t31 = document.getElementById('pb-tbl-31-body');
+      if (t31) {
+        t31.innerHTML = challenges.map((c, idx) => {
+          c.cat = c.cat || {};
+          return `
+            <tr>
+              <td class="border border-[#CBD5E1] p-1.5 text-center font-mono font-bold">${idx + 1}</td>
+              <td class="border border-[#CBD5E1] p-1.5"><input value="${pbEsc(c.challenge)}" onchange="pbState.board.challenges[${idx}].challenge=this.value" class="w-full border border-[#CBD5E1] rounded px-2 py-1 text-xs" placeholder="OP-XXX: Challenge description"></td>
+              ${['S', 'E', 'Q', 'P', 'C'].map(k => `
+                <td onclick="pbState.board.challenges[${idx}].cat['${k}']=!pbState.board.challenges[${idx}].cat['${k}']; renderPbTables();"
+                    class="border border-[#CBD5E1] p-1 text-center cursor-pointer font-bold select-none ${c.cat[k] ? 'bg-[#006BB6] text-white' : 'bg-white text-[#64748B] hover:bg-[#F4F7FA]'}">
+                  ${c.cat[k] ? '✓' : '-'}
+                </td>
+              `).join('')}
+              <td class="border border-[#CBD5E1] p-1.5 space-y-1">
+                <input value="${pbEsc(c.target)}" onchange="pbState.board.challenges[${idx}].target=this.value" class="w-full border border-[#CBD5E1] rounded px-1.5 py-0.5 text-xs" placeholder="Target">
+                <input value="${pbEsc(c.actual)}" onchange="pbState.board.challenges[${idx}].actual=this.value" class="w-full border border-[#CBD5E1] rounded px-1.5 py-0.5 text-xs" placeholder="Actual">
+              </td>
+              <td class="border border-[#CBD5E1] p-1.5"><input value="${pbEsc(c.impact)}" onchange="pbState.board.challenges[${idx}].impact=this.value" class="w-full border border-[#CBD5E1] rounded px-2 py-1 text-xs" placeholder="Operational impact"></td>
+              <td class="border border-[#CBD5E1] p-1.5 text-center"><input type="number" min="1" max="20" value="${c.priority || (idx + 1)}" onchange="pbState.board.challenges[${idx}].priority=Number(this.value)" class="w-12 text-center border border-[#CBD5E1] rounded py-1 text-xs"></td>
+              <td class="border border-[#CBD5E1] p-1.5 text-center"><button type="button" onclick="pbDeleteChallengeRow(${idx})" class="text-[#DC2626] hover:opacity-75"><i class="fa-solid fa-trash-can"></i></button></td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      const t33 = document.getElementById('pb-tbl-33-body');
+      if (t33) {
+        t33.innerHTML = challenges.map((c, idx) => {
+          const kvps = c.kvps || [];
+          return `
+            <tr>
+              <td class="border border-[#CBD5E1] p-1.5 text-center font-mono font-bold">${idx + 1}</td>
+              <td class="border border-[#CBD5E1] p-1.5 text-xs font-medium">${c.challenge ? pbEsc(c.challenge) : '<span class="text-[#64748B] italic">Refer Sheet 3.1 row ' + (idx + 1) + '</span>'}</td>
+              <td class="border border-[#CBD5E1] p-1.5">
+                <div class="flex flex-wrap gap-1">
+                  ${Array.from({ length: 21 }, (_, i) => i + 1).map(num => {
+                    const on = kvps.includes(num);
+                    return `<span title="${pbEsc(pbKvpTooltip(num))}" onclick="pbToggleKvp(${idx},${num})" class="cursor-pointer select-none px-1.5 py-0.5 rounded border font-mono text-[11px] ${on ? 'bg-[#006BB6] text-white border-[#006BB6] font-bold' : 'bg-white text-[#14243A] border-[#CBD5E1] hover:border-[#006BB6]'}">${num}</span>`;
+                  }).join('')}
+                </div>
+              </td>
+              <td class="border border-[#CBD5E1] p-1.5"><textarea rows="2" onchange="pbState.board.challenges[${idx}].countermeasure=this.value" class="w-full border border-[#CBD5E1] rounded px-2 py-1 text-xs" placeholder="Probable countermeasure">${pbEsc(c.countermeasure)}</textarea></td>
+              <td onclick="pbState.board.challenges[${idx}].feasible_p=!pbState.board.challenges[${idx}].feasible_p; renderPbTables();" class="border border-[#CBD5E1] p-1 text-center cursor-pointer font-bold select-none ${c.feasible_p ? 'bg-[#10B981] text-white' : 'bg-white text-[#64748B]'}">${c.feasible_p ? '✓' : '-'}</td>
+              <td onclick="pbState.board.challenges[${idx}].feasible_o=!pbState.board.challenges[${idx}].feasible_o; renderPbTables();" class="border border-[#CBD5E1] p-1 text-center cursor-pointer font-bold select-none ${c.feasible_o ? 'bg-[#009D91] text-white' : 'bg-white text-[#64748B]'}">${c.feasible_o ? '✓' : '-'}</td>
+              <td class="border border-[#CBD5E1] p-1.5"><input value="${pbEsc(c.unfeasible_reason)}" onchange="pbState.board.challenges[${idx}].unfeasible_reason=this.value" class="w-full border border-[#CBD5E1] rounded px-2 py-1 text-xs" placeholder="${(c.feasible_p || c.feasible_o) ? 'Feasible' : 'Reason required'}"></td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      const feas = challenges.map((c, idx) => ({ c, idx })).filter(x => x.c.feasible_p || x.c.feasible_o);
+      const t35 = document.getElementById('pb-tbl-35-body');
+      if (t35) {
+        t35.innerHTML = feas.length ? feas.map(({ c, idx }, fIdx) => {
+          c.timeline = c.timeline || {};
+          return `
+            <tr>
+              <td class="border border-[#CBD5E1] p-1.5 text-center font-mono font-bold">${fIdx + 1}</td>
+              <td class="border border-[#CBD5E1] p-1.5 text-xs font-medium">${pbEsc(c.countermeasure || c.challenge)}</td>
+              <td class="border border-[#CBD5E1] p-1.5"><input value="${pbEsc(c.cm_impact)}" onchange="pbState.board.challenges[${idx}].cm_impact=this.value" class="w-full border border-[#CBD5E1] rounded px-2 py-1 text-xs" placeholder="Quantified impact"></td>
+              <td class="border border-[#CBD5E1] p-1.5 text-center">
+                <select onchange="pbState.board.challenges[${idx}].cm_priority=Number(this.value)" class="border border-[#CBD5E1] rounded px-1.5 py-1 text-xs">
+                  <option value="1" ${Number(c.cm_priority) !== 2 ? 'selected' : ''}>1</option>
+                  <option value="2" ${Number(c.cm_priority) === 2 ? 'selected' : ''}>2</option>
+                </select>
+              </td>
+              ${PB_WEEKS.map(w => `
+                <td onclick="pbState.board.challenges[${idx}].timeline['${w}']=!pbState.board.challenges[${idx}].timeline['${w}']; renderPbTables();"
+                    class="border border-[#CBD5E1] p-1 text-center cursor-pointer select-none ${c.timeline[w] ? 'bg-[#006BB6] text-white font-bold' : 'bg-white hover:bg-[#EBF3FB]'}">
+                  ${c.timeline[w] ? '■' : ''}
+                </td>
+              `).join('')}
+              <td class="border border-[#CBD5E1] p-1.5"><input value="${pbEsc(c.remarks)}" onchange="pbState.board.challenges[${idx}].remarks=this.value" class="w-full border border-[#CBD5E1] rounded px-2 py-1 text-xs" placeholder="Remarks"></td>
+            </tr>
+          `;
+        }).join('') : '<tr><td colspan="15" class="p-4 text-center text-[#64748B]">Mark at least one countermeasure feasible (P or O) in Sheet 3.3.</td></tr>';
+      }
+
+      const renderOut = (key, elemId, which) => {
+        const el = document.getElementById(elemId);
+        if (!el) return;
+        const arr = b[key] || [];
+        el.innerHTML = arr.map((r, i) => `
+          <tr>
+            <td class="border border-[#CBD5E1] p-1.5 text-center font-mono font-bold">${i + 1}</td>
+            <td class="border border-[#CBD5E1] p-1.5"><input value="${pbEsc(r.learning)}" onchange="pbState.board['${key}'][${i}].learning=this.value" class="w-full border border-[#CBD5E1] rounded px-2 py-1 text-xs" placeholder="Key takeaway"></td>
+            <td class="border border-[#CBD5E1] p-1.5"><input value="${pbEsc(r.observation)}" onchange="pbState.board['${key}'][${i}].observation=this.value" class="w-full border border-[#CBD5E1] rounded px-2 py-1 text-xs" placeholder="Daily check item"></td>
+            <td class="border border-[#CBD5E1] p-1.5 text-center"><button type="button" onclick="pbDeleteOutlookRow('${which}', ${i})" class="text-[#DC2626] hover:opacity-75"><i class="fa-solid fa-trash-can"></i></button></td>
+          </tr>
+        `).join('');
+      };
+      renderOut('outlook_impl', 'pb-tbl-36-body', 'impl');
+      renderOut('outlook_j2', 'pb-tbl-7-body', 'j2');
+    }
+
+    function setPbBoardVariant(v) {
+      pbState.boardVariant = v;
+      ['full', 'phase1'].forEach(k => {
+        const btn = document.getElementById(`pb-var-${k}`);
+        if (!btn) return;
+        btn.classList.toggle('bg-[#006BB6]', k === v);
+        btn.classList.toggle('text-white', k === v);
+        btn.classList.toggle('bg-[#F4F7FA]', k !== v);
+        btn.classList.toggle('text-[#14243A]', k !== v);
+      });
+      renderPbMasterBoard();
+    }
+
+    function pbBoardBox(title, badge, bodyHtml) {
+      return `
+        <div class="border border-[#CBD5E1] rounded-lg overflow-hidden flex flex-col bg-white">
+          <div class="bg-[#F4F7FA] border-b border-[#CBD5E1] px-3 py-2 flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-[#14243A]">${title}</span>
+            ${badge ? `<span class="text-[10px] font-semibold text-[#006BB6]">${badge}</span>` : ''}
+          </div>
+          <div class="p-3 text-xs space-y-1.5 flex-1 text-[#14243A]">${bodyHtml}</div>
+        </div>
+      `;
+    }
+
+    function renderPbMasterBoard() {
+      const b = pbState.board;
+      const card = document.getElementById('pb-master-board-card');
+      if (!b || !card) return;
+      const chs = b.challenges || [];
+      const feas = chs.filter(c => c.feasible_p || c.feasible_o);
+      const allKvps = [...new Set(chs.flatMap(c => c.kvps || []))].sort((a, x) => a - x);
+      const isPhase1 = pbState.boardVariant === 'phase1';
+
+      const commonTop = `
+        ${pbBoardBox('1. Training Details :-', '', `
+          <div><b>Associate:</b> ${pbEsc(b.training_associate)}</div>
+          <div><b>Program:</b> ${pbEsc(b.training_batch)}</div>
+          <div><b>Trainer:</b> ${pbEsc(b.training_trainer)}</div>
+        `)}
+        ${pbBoardBox('2. Classroom Learning Summary :-', pbEsc(b.revision), `<div class="whitespace-pre-line">${pbEsc(b.classroom_summary || '-')}</div>`)}
+        ${pbBoardBox('3. Action Learning Flow :-', '12 Weeks', `<div class="whitespace-pre-line">${pbEsc(b.action_learning_flow || '-')}</div>`)}
+        ${pbBoardBox('3.1. Listing of own worksite KOMARIGOTO', `${chs.length} Items`, chs.map((c, i) => {
+          const cats = ['S', 'E', 'Q', 'P', 'C'].filter(k => (c.cat || {})[k]).join('/');
+          return `<div class="border border-[#E2E8F0] rounded p-1.5 bg-[#F8FAFC]">
+            <div class="font-semibold">#${i + 1} [P${c.priority || (i + 1)} &bull; ${cats || '-'}] ${pbEsc(c.challenge || '-')}</div>
+            <div class="text-[#64748B]">${pbEsc(c.target)} | ${pbEsc(c.actual)} &rarr; ${pbEsc(c.impact)}</div>
+          </div>`;
+        }).join(''))}
+        ${pbBoardBox('3.2. Worksite observation (by 21 KVP)', '21KVP Sheet', `
+          <div class="text-[#64748B] mb-1">Active Viewpoints (${allKvps.length}/21):</div>
+          <div class="flex flex-wrap gap-1">
+            ${Array.from({ length: 21 }, (_, i) => i + 1).map(n => `
+              <span title="${pbEsc(pbKvpTooltip(n))}" class="px-1.5 py-0.5 rounded border font-mono text-[10px] ${allKvps.includes(n) ? 'bg-[#006BB6] text-white border-[#006BB6] font-bold' : 'border-[#CBD5E1] text-[#64748B]'}">#${n}</span>
+            `).join('')}
+          </div>
+        `)}
+        ${pbBoardBox('3.3. Applying TPS on KOMARIGOTO', 'Guidance by trainer', chs.map((c, i) => `
+          <div class="border-b border-[#E2E8F0] pb-1 last:border-0">
+            <b>#${i + 1}:</b> ${pbEsc(c.countermeasure || '-')} <span class="text-[#64748B]">(KVP: ${(c.kvps || []).map(x => '#' + x).join(', ') || 'None'})</span>
+          </div>
+        `).join(''))}
+      `;
+
+      const lowerFull = `
+        ${pbBoardBox('3.4. Probable countermeasures & feasibility check', `${feas.length}/${chs.length} Feasible`, chs.map((c, i) => {
+          const ok = c.feasible_p || c.feasible_o;
+          const po = [c.feasible_p ? 'P' : '', c.feasible_o ? 'O' : ''].filter(Boolean).join('+');
+          return `<div class="flex items-start justify-between gap-2 border-b border-[#E2E8F0] pb-1 last:border-0">
+            <span><b>#${i + 1}</b> ${pbEsc(c.countermeasure || '-')}</span>
+            <span class="px-1.5 py-0.5 rounded font-semibold shrink-0 ${ok ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-700'}">${ok ? `Yes (${po})` : 'No'}</span>
+          </div>` + (!ok && c.unfeasible_reason ? `<div class="text-[#64748B] pl-3">Why not: ${pbEsc(c.unfeasible_reason)}</div>` : '');
+        }).join(''))}
+        ${pbBoardBox('3.5. Impact listing & implementation plan', 'N+1 to N+3', feas.map(c => {
+          const wks = PB_WEEKS.map((w, wi) => (c.timeline || {})[w] ? PB_WEEK_LABELS[wi] : null).filter(Boolean).join(', ');
+          return `<div class="border border-[#E2E8F0] rounded p-1.5 bg-[#F8FAFC]">
+            <div class="font-semibold">P${c.cm_priority || 1}: ${pbEsc(c.countermeasure || '-')}</div>
+            <div><b>Impact:</b> ${pbEsc(c.cm_impact || '-')}</div>
+            <div class="text-[#006BB6] font-mono">Plan: ${wks || 'TBD'}</div>
+          </div>`;
+        }).join('') || '<div class="text-[#64748B]">No feasible countermeasures yet.</div>')}
+        ${pbBoardBox('3.6. Own outlook after implementation', 'Daily Observation', (b.outlook_impl || []).map((r, i) => `
+          <div class="border-b border-[#E2E8F0] pb-1 last:border-0">
+            <div><b>L${i + 1}:</b> ${pbEsc(r.learning || '-')}</div>
+            <div class="text-[#64748B]"><b>Observe:</b> ${pbEsc(r.observation || '-')}</div>
+          </div>
+        `).join(''))}
+        ${pbBoardBox('3.7. TPS Skill Demonstration in two Internal Jishukens', 'Jishuken Eval Sheet', `
+          <div>${pbEsc(b.eval_37 || '-')}</div>
+          <div class="pt-1 text-[#64748B]"><b>Jishuken-2 Outlook:</b> ${pbEsc((b.outlook_j2 || [])[0]?.learning || '-')}</div>
+        `)}
+        ${pbBoardBox('3.8. Jishuken reporting (observation by Master Trainer)', 'Jishuken Eval Sheet', `
+          <div>${pbEsc(b.eval_38 || '-')}</div>
+          <div class="pt-1 text-[#64748B]"><b>Phase-1 3M Eval:</b> ${pbEsc(b.eval_3m || '-')}</div>
+        `)}
+        ${pbBoardBox('3.9. Overall Performance evaluation (by Master Trainer)', 'Jishuken Eval Sheet', `
+          <div class="font-semibold text-[#009D91]">${pbEsc(b.eval_39 || '-')}</div>
+          <div class="pt-1 text-[#64748B]"><b>21 KVP Usage:</b> ${pbEsc(b.eval_kvp || '-')}</div>
+        `)}
+      `;
+
+      const lowerPhase1 = `
+        ${pbBoardBox('3.4. Feasibility check, Impact & implementation plan', `${feas.length}/${chs.length} Feasible`, feas.map(c => {
+          const wks = PB_WEEKS.map((w, wi) => (c.timeline || {})[w] ? PB_WEEK_LABELS[wi] : null).filter(Boolean).join(', ');
+          return `<div class="border border-[#E2E8F0] rounded p-1.5 bg-[#F8FAFC]">
+            <div class="font-semibold">P${c.cm_priority || 1}: ${pbEsc(c.countermeasure || '-')}</div>
+            <div>${pbEsc(c.cm_impact || '-')} &bull; <span class="text-[#006BB6] font-mono">${wks || 'TBD'}</span></div>
+          </div>`;
+        }).join('') || '<div class="text-[#64748B]">No feasible countermeasures yet.</div>')}
+        ${pbBoardBox('3.5. Own outlook after implementation', 'Daily Observation', (b.outlook_impl || []).map((r, i) => `
+          <div class="border-b border-[#E2E8F0] pb-1 last:border-0">
+            <div><b>L${i + 1}:</b> ${pbEsc(r.learning || '-')}</div>
+            <div class="text-[#64748B]"><b>Observe:</b> ${pbEsc(r.observation || '-')}</div>
+          </div>
+        `).join(''))}
+        ${pbBoardBox('3.6. Phase-1 Evaluation by Master Trainer', 'Master Trainer', `
+          <div><b>3M's Identification:</b> ${pbEsc(b.eval_3m || '-')}</div>
+          <div><b>Usage of 21 KVP:</b> ${pbEsc(b.eval_kvp || '-')}</div>
+        `)}
+      `;
+
+      card.innerHTML = `
+        <div class="border-b-2 border-[#14243A] pb-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div class="flex items-center space-x-3">
+            <img src="/static/img/tiei_logo.png" alt="TIEI Logo" class="h-8 object-contain">
+            <div class="border-l border-[#CBD5E1] pl-3">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">Toyota Industries Engine India (TIEI)</div>
+              <h2 class="text-base sm:text-lg font-bold text-[#14243A]">${isPhase1 ? 'TPS Presentation Phase-I : Board Layout' : 'TPS Action Learning Presentation : Board Layout'}</h2>
+            </div>
+          </div>
+          <div class="text-xs text-right">
+            <div class="font-semibold text-[#14243A]">${pbEsc(b.training_associate)}</div>
+            <div class="text-[#64748B]">${pbEsc(b.revision)}</div>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">${commonTop}${isPhase1 ? lowerPhase1 : lowerFull}</div>
+      `;
+    }
+
+    function pbGetSlides() {
+      const b = pbState.board || {};
+      const chs = b.challenges || [];
+      const feas = chs.filter(c => c.feasible_p || c.feasible_o);
+      return [
+        {
+          label: 'Slide 1: Training & Summary',
+          title: '1. Training Details & 2. Classroom Learning Summary',
+          html: `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <div class="border border-[#CBD5E1] rounded-lg p-4 bg-[#F8FAFC] space-y-2">
+                <div class="text-sm font-bold text-[#006BB6]">1. Training Details</div>
+                <div><b>Associate:</b> ${pbEsc(b.training_associate)}</div>
+                <div><b>Batch &amp; Schedule:</b> ${pbEsc(b.training_batch)}</div>
+                <div><b>Trainer / Venue:</b> ${pbEsc(b.training_trainer)}</div>
+                <div><b>Revision:</b> ${pbEsc(b.revision)}</div>
+              </div>
+              <div class="border border-[#CBD5E1] rounded-lg p-4 bg-[#F8FAFC] space-y-2">
+                <div class="text-sm font-bold text-[#006BB6]">2. Classroom Learning Summary</div>
+                <div class="whitespace-pre-line leading-relaxed">${pbEsc(b.classroom_summary || '-')}</div>
+              </div>
+            </div>
+          `
+        },
+        {
+          label: 'Slide 2: Action Learning Flow',
+          title: '3. Action Learning Flow',
+          html: `<div class="border border-[#CBD5E1] rounded-lg p-4 bg-[#F8FAFC] text-sm whitespace-pre-line leading-relaxed">${pbEsc(b.action_learning_flow || '-')}</div>`
+        },
+        {
+          label: 'Slide 3: 3.1 Komarigoto',
+          title: '3.1. Listing of Own Worksite KOMARIGOTO (Challenges)',
+          html: `
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs border-collapse border border-[#CBD5E1]">
+                <thead><tr class="bg-[#123D65] text-white"><th class="border border-[#CBD5E1] p-2">Sno</th><th class="border border-[#CBD5E1] p-2 text-left">Challenge</th><th class="border border-[#CBD5E1] p-2">SEQPC</th><th class="border border-[#CBD5E1] p-2 text-left">Current Condition</th><th class="border border-[#CBD5E1] p-2 text-left">Impact</th><th class="border border-[#CBD5E1] p-2">Priority</th></tr></thead>
+                <tbody>${chs.map((c, i) => `<tr>
+                  <td class="border border-[#CBD5E1] p-2 text-center font-bold">${i + 1}</td>
+                  <td class="border border-[#CBD5E1] p-2 font-semibold">${pbEsc(c.challenge || '-')}</td>
+                  <td class="border border-[#CBD5E1] p-2 text-center font-bold">${['S', 'E', 'Q', 'P', 'C'].filter(k => (c.cat || {})[k]).join(', ') || '-'}</td>
+                  <td class="border border-[#CBD5E1] p-2">${pbEsc(c.target)}<br>${pbEsc(c.actual)}</td>
+                  <td class="border border-[#CBD5E1] p-2">${pbEsc(c.impact || '-')}</td>
+                  <td class="border border-[#CBD5E1] p-2 text-center font-bold">${c.priority || (i + 1)}</td>
+                </tr>`).join('')}</tbody>
+              </table>
+            </div>
+          `
+        },
+        {
+          label: 'Slide 4: 3.2 & 3.3 Countermeasures',
+          title: '3.2 Worksite Observation (21 KVP) & 3.3 Probable Countermeasures + Feasibility',
+          html: `
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs border-collapse border border-[#CBD5E1]">
+                <thead><tr class="bg-[#123D65] text-white"><th class="border border-[#CBD5E1] p-2">Sno</th><th class="border border-[#CBD5E1] p-2 text-left">Challenge</th><th class="border border-[#CBD5E1] p-2">21 KVP</th><th class="border border-[#CBD5E1] p-2 text-left">Probable Countermeasure</th><th class="border border-[#CBD5E1] p-2">P / O</th><th class="border border-[#CBD5E1] p-2 text-left">If Not Feasible, Why?</th></tr></thead>
+                <tbody>${chs.map((c, i) => `<tr>
+                  <td class="border border-[#CBD5E1] p-2 text-center font-bold">${i + 1}</td>
+                  <td class="border border-[#CBD5E1] p-2">${pbEsc(c.challenge || '-')}</td>
+                  <td class="border border-[#CBD5E1] p-2 text-center font-mono font-bold text-[#006BB6]">${(c.kvps || []).map(x => '#' + x).join(', ') || '-'}</td>
+                  <td class="border border-[#CBD5E1] p-2">${pbEsc(c.countermeasure || '-')}</td>
+                  <td class="border border-[#CBD5E1] p-2 text-center font-bold">${[c.feasible_p ? 'P' : '', c.feasible_o ? 'O' : ''].filter(Boolean).join('/') || 'Not Feasible'}</td>
+                  <td class="border border-[#CBD5E1] p-2 text-[#64748B]">${pbEsc(c.unfeasible_reason) || '-'}</td>
+                </tr>`).join('')}</tbody>
+              </table>
+            </div>
+          `
+        },
+        {
+          label: 'Slide 5: 3.4 & 3.5 Plan',
+          title: '3.4 & 3.5. Countermeasure Impact & N+1 to N+3 Implementation Plan',
+          html: `
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs border-collapse border border-[#CBD5E1]">
+                <thead>
+                  <tr class="bg-[#123D65] text-white"><th class="border border-[#CBD5E1] p-1.5" rowspan="2">Sno</th><th class="border border-[#CBD5E1] p-1.5 text-left" rowspan="2">Feasible Countermeasure</th><th class="border border-[#CBD5E1] p-1.5 text-left" rowspan="2">Impact</th><th class="border border-[#CBD5E1] p-1.5" rowspan="2">Prio</th><th class="border border-[#CBD5E1] p-1" colspan="2">N+1</th><th class="border border-[#CBD5E1] p-1" colspan="4">N+2</th><th class="border border-[#CBD5E1] p-1" colspan="4">N+3</th></tr>
+                  <tr class="bg-[#F4F7FA] text-center text-[#14243A]"><th class="border border-[#CBD5E1] p-1">W3</th><th class="border border-[#CBD5E1] p-1">W4</th><th class="border border-[#CBD5E1] p-1">W1</th><th class="border border-[#CBD5E1] p-1">W2</th><th class="border border-[#CBD5E1] p-1">W3</th><th class="border border-[#CBD5E1] p-1">W4</th><th class="border border-[#CBD5E1] p-1">W1</th><th class="border border-[#CBD5E1] p-1">W2</th><th class="border border-[#CBD5E1] p-1">W3</th><th class="border border-[#CBD5E1] p-1">W4</th></tr>
+                </thead>
+                <tbody>${feas.length ? feas.map((c, i) => `<tr>
+                  <td class="border border-[#CBD5E1] p-1.5 text-center font-bold">${i + 1}</td>
+                  <td class="border border-[#CBD5E1] p-1.5">${pbEsc(c.countermeasure || '-')}</td>
+                  <td class="border border-[#CBD5E1] p-1.5 font-semibold">${pbEsc(c.cm_impact || '-')}</td>
+                  <td class="border border-[#CBD5E1] p-1.5 text-center">${c.cm_priority || 1}</td>
+                  ${PB_WEEKS.map(w => `<td class="border border-[#CBD5E1] p-1 text-center ${(c.timeline || {})[w] ? 'bg-[#006BB6] text-white font-bold' : ''}">${(c.timeline || {})[w] ? '■' : ''}</td>`).join('')}
+                </tr>`).join('') : '<tr><td colspan="14" class="p-4 text-center text-[#64748B]">No feasible countermeasures marked yet.</td></tr>'}</tbody>
+              </table>
+            </div>
+          `
+        },
+        {
+          label: 'Slide 6: 3.6 & 7 Outlook',
+          title: '3.6. Own Outlook After Implementation & 7. After Jishuken-2',
+          html: `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <div class="border border-[#CBD5E1] rounded-lg p-3.5 bg-[#F8FAFC] space-y-2">
+                <div class="font-bold text-[#006BB6]">3.6 Own Outlook After Implementation</div>
+                ${(b.outlook_impl || []).map((r, i) => `<div class="border-b border-[#E2E8F0] pb-1.5 last:border-0"><div><b>#${i + 1} Learning:</b> ${pbEsc(r.learning || '-')}</div><div class="text-[#64748B]"><b>Daily Observe:</b> ${pbEsc(r.observation || '-')}</div></div>`).join('')}
+              </div>
+              <div class="border border-[#CBD5E1] rounded-lg p-3.5 bg-[#F8FAFC] space-y-2">
+                <div class="font-bold text-[#006BB6]">7. Own Outlook After Jishuken-2</div>
+                ${(b.outlook_j2 || []).map((r, i) => `<div class="border-b border-[#E2E8F0] pb-1.5 last:border-0"><div><b>#${i + 1} Learning:</b> ${pbEsc(r.learning || '-')}</div><div class="text-[#64748B]"><b>Daily Observe:</b> ${pbEsc(r.observation || '-')}</div></div>`).join('')}
+              </div>
+            </div>
+          `
+        },
+        {
+          label: 'Slide 7: 3.7-3.9 Eval',
+          title: '5. Phase-1 & 3.7&ndash;3.9 Jishuken Master Trainer Evaluation',
+          html: `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <div class="border border-[#CBD5E1] rounded-lg p-4 bg-[#F8FAFC] space-y-2">
+                <div class="font-bold text-[#006BB6]">5. Phase-1 Evaluation by Master Trainer</div>
+                <div><b>3M's Identification:</b> ${pbEsc(b.eval_3m || '-')}</div>
+                <div><b>Usage of 21 KVP:</b> ${pbEsc(b.eval_kvp || '-')}</div>
+              </div>
+              <div class="border border-[#CBD5E1] rounded-lg p-4 bg-[#F8FAFC] space-y-2">
+                <div class="font-bold text-[#006BB6]">3.7&ndash;3.9 Internal Jishuken &amp; Overall Score</div>
+                <div><b>3.7 Internal Jishukens:</b> ${pbEsc(b.eval_37 || '-')}</div>
+                <div><b>3.8 Jishuken Reporting:</b> ${pbEsc(b.eval_38 || '-')}</div>
+                <div class="font-semibold text-[#009D91] pt-1"><b>3.9 Overall Evaluation:</b> ${pbEsc(b.eval_39 || '-')}</div>
+              </div>
+            </div>
+          `
+        }
+      ];
+    }
+
+    function renderPbDeck() {
+      const slides = pbGetSlides();
+      if (pbState.slideIdx >= slides.length) pbState.slideIdx = 0;
+      const s = slides[pbState.slideIdx];
+      document.getElementById('pb-slide-counter').innerText = `Slide ${pbState.slideIdx + 1} / ${slides.length}`;
+      const pillsEl = document.getElementById('pb-slide-pills');
+      if (pillsEl) {
+        pillsEl.innerHTML = slides.map((sl, i) => `
+          <button type="button" onclick="pbState.slideIdx=${i}; renderPbDeck();" class="px-2.5 py-1 rounded-lg text-xs font-semibold border ${i === pbState.slideIdx ? 'bg-[#006BB6] text-white border-[#006BB6]' : 'bg-white text-[#14243A] border-[#CBD5E1]'}">${sl.label}</button>
+        `).join('');
+      }
+      const stage = document.getElementById('pb-slide-stage');
+      if (stage) {
+        stage.innerHTML = `
+          <div class="space-y-4">
+            <div class="border-b-2 border-[#14243A] pb-2 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-3">
+                <img src="/static/img/tiei_logo.png" alt="TIEI" class="h-7 object-contain">
+                <h2 class="text-base sm:text-lg font-bold text-[#14243A]">${s.title}</h2>
+              </div>
+              <span class="text-xs font-semibold text-[#006BB6]">Slide ${pbState.slideIdx + 1} of ${slides.length}</span>
+            </div>
+            ${s.html}
+          </div>
+          <div class="pt-4 mt-4 border-t border-[#E2E8F0] flex justify-between text-xs text-[#64748B]">
+            <span>Toyota Industries Engine India &bull; TPS Competency Portal</span>
+            <span>${pbEsc(pbState.board?.training_associate || '')}</span>
+          </div>
+        `;
+      }
+    }
+    function pbNextSlide() { const len = pbGetSlides().length; pbState.slideIdx = (pbState.slideIdx + 1) % len; renderPbDeck(); }
+    function pbPrevSlide() { const len = pbGetSlides().length; pbState.slideIdx = (pbState.slideIdx - 1 + len) % len; renderPbDeck(); }
+
+    function pbToggleDeckFullscreen() {
+      const wrap = document.getElementById('pb-view-deck');
+      const btn = document.getElementById('pb-btn-fullscreen');
+      if (!wrap) return;
+      pbState.isFullscreen = !pbState.isFullscreen;
+      wrap.classList.toggle('fixed', pbState.isFullscreen);
+      wrap.classList.toggle('inset-0', pbState.isFullscreen);
+      wrap.classList.toggle('z-50', pbState.isFullscreen);
+      wrap.classList.toggle('bg-[#F4F7FA]', pbState.isFullscreen);
+      wrap.classList.toggle('p-4', pbState.isFullscreen);
+      wrap.classList.toggle('overflow-y-auto', pbState.isFullscreen);
+      if (btn) btn.innerText = pbState.isFullscreen ? 'Exit Fullscreen' : 'Fullscreen';
+    }
+
+    function pbPrintContainer(elementId) {
+      const src = document.getElementById(elementId);
+      if (!src) return;
+      const old = document.getElementById('pb-print-target');
+      if (old) old.removeAttribute('id');
+      src.id = 'pb-print-target';
+      window.print();
+      src.id = elementId;
+    }
+
+    async function savePresentationBoard() {
+      pbSyncFields();
+      if (!pbState.targetEmp || !pbState.board) return;
+      const btn = document.getElementById('btn-pb-save');
+      const statusEl = document.getElementById('pb-save-status');
+      if (btn) btn.disabled = true;
+      if (statusEl) statusEl.innerText = 'Saving...';
       try {
-        const res = await fetch(`/api/komarigoto/${komId}/status`, {
+        const res = await fetch('/api/presentation_board', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ status: newStatus, kaizen_control_no: ctrlNo })
+          body: JSON.stringify({
+            emp_id: pbState.targetEmp.id,
+            emp_no: pbState.targetEmp.emp_no,
+            viewer_emp_no: currentUser?.emp_no || '',
+            board: pbState.board
+          })
         });
         const data = await res.json();
         if (!res.ok || !data.success) {
-          alert(data.error || 'Unable to update status.');
-        } else if (data.message && data.status !== newStatus) {
-          alert(data.message);
+          alert(data.error || 'Failed to save presentation board.');
+          if (statusEl) statusEl.innerText = 'Save failed';
+          return;
         }
+        if (statusEl) statusEl.innerText = `Saved: ${data.saved_at}`;
+        fetchStats(currentUser?.emp_no || 'TPS001');
       } catch (err) {
-        alert('Error updating problem status.');
+        alert('Error saving presentation board.');
+        if (statusEl) statusEl.innerText = 'Save error';
+      } finally {
+        if (btn) btn.disabled = false;
       }
-      fetchKomarigoto();
     }
 
-    let komarigotoCharts = { status: null, cat: null };
-    async function fetchKomarigoto() {
+    async function exportPresentationPptx() {
+      pbSyncFields();
+      if (!pbState.board) return;
+      const btn = document.getElementById('btn-pb-pptx');
+      if (btn) btn.disabled = true;
       try {
-        const sup = currentUser ? currentUser.emp_no : '';
-        const res = await fetch(`/api/komarigoto${sup ? '?supervisor=' + encodeURIComponent(sup) : ''}`);
-        const list = await res.json();
-        renderKomarigotoVisuals(Array.isArray(list) ? list : []);
-      } catch (e) { console.error('Komarigoto load error:', e); }
-    }
-
-    function renderKomarigotoVisuals(list) {
-      const totalEl = document.getElementById('komarigoto-viz-total');
-      const feasEl = document.getElementById('komarigoto-viz-feasible');
-      const impEl = document.getElementById('komarigoto-viz-impact');
-      const grid = document.getElementById('komarigoto-visual-grid');
-
-      const total = list.length;
-      const feasible = list.filter(x => String(x.feasibility || '').toLowerCase() !== 'unfeasible').length;
-      const totalImpact = list.reduce((acc, x) => acc + (parseFloat(String(x.impact || '0').replace(/[^\d.]/g, '')) || 0), 0);
-
-      if (totalEl) totalEl.innerText = total;
-      if (feasEl) feasEl.innerText = feasible;
-      if (impEl) impEl.innerText = `₹${totalImpact.toLocaleString('en-IN')}`;
-
-      const statusCounts = {};
-      const catCounts = {};
-      list.forEach(item => {
-        const st = (item.status || 'Identified').trim();
-        statusCounts[st] = (statusCounts[st] || 0) + 1;
-        const cat = (item.viewpoints_21 || item.category || 'General').trim();
-        catCounts[cat] = (catCounts[cat] || 0) + 1;
-      });
-
-      const ctxS = document.getElementById('komarigotoStatusChart')?.getContext('2d');
-      if (ctxS) {
-        if (komarigotoCharts.status) komarigotoCharts.status.destroy();
-        const sLabels = Object.keys(statusCounts);
-        komarigotoCharts.status = new Chart(ctxS, {
-          type: 'doughnut',
-          data: {
-            labels: sLabels.length ? sLabels : ['No Data'],
-            datasets: [{
-              data: sLabels.length ? Object.values(statusCounts) : [1],
-              backgroundColor: sLabels.length ? ['#006BB6', '#009D91', '#F58220', '#7C3AED', '#10B981'] : ['#E2E8F0']
-            }]
-          },
-          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { boxWidth: 10, font: { size: 10 } } } } }
+        const res = await fetch('/api/presentation_board/export_pptx', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            emp_id: pbState.targetEmp?.id,
+            emp_no: pbState.targetEmp?.emp_no || currentUser?.emp_no || 'Board',
+            emp_name: pbState.targetEmp?.name || currentUser?.name || '',
+            board: pbState.board
+          })
         });
+        if (!res.ok) {
+          alert('Failed to generate PowerPoint file.');
+          return;
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `TPS_Presentation_Board_${pbState.targetEmp?.emp_no || 'Board'}.pptx`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        alert('Error generating PowerPoint file.');
+      } finally {
+        if (btn) btn.disabled = false;
       }
-
-      const ctxC = document.getElementById('komarigotoCategoryChart')?.getContext('2d');
-      if (ctxC) {
-        if (komarigotoCharts.cat) komarigotoCharts.cat.destroy();
-        const cLabels = Object.keys(catCounts).slice(0, 8);
-        komarigotoCharts.cat = new Chart(ctxC, {
-          type: 'bar',
-          data: {
-            labels: cLabels.length ? cLabels : ['None'],
-            datasets: [{
-              label: 'Problems',
-              data: cLabels.length ? cLabels.map(l => catCounts[l]) : [0],
-              backgroundColor: '#F58220',
-              borderRadius: 5
-            }]
-          },
-          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
-        });
-      }
-
-      if (!grid) return;
-      if (!list.length) {
-        grid.innerHTML = '<div class="col-span-full p-6 text-center text-xs text-[#64748B] border border-dashed border-[#CBD5E1] rounded-lg">No problems logged yet. Use "+ Log Problem" above to visualize shop-floor challenges.</div>';
-        return;
-      }
-
-      grid.innerHTML = list.map(k => {
-        const impVal = parseFloat(String(k.impact || '0').replace(/[^\d.]/g, '')) || 0;
-        const st = k.status || 'Not Started';
-        const normSt = st === 'Identified' ? 'Not Started' : st;
-        const stBadge = normSt === 'Completed'
-          ? 'bg-emerald-100 text-emerald-800'
-          : (normSt === 'UnderProgress' ? 'bg-blue-100 text-blue-800' : 'bg-amber-50 text-amber-800');
-        return `
-          <div class="border border-[#E2E8F0] rounded-lg p-3.5 bg-white hover:border-[#006BB6]/50 transition flex flex-col justify-between space-y-2.5">
-            <div>
-              <div class="flex items-center justify-between gap-2">
-                <span class="font-mono text-xs font-bold text-[#006BB6]">#${k.id} &bull; ${escapeKaizenHtml(k.emp_name || 'Associate')}</span>
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${stBadge}">${escapeKaizenHtml(normSt)}</span>
-              </div>
-              <div class="text-[11px] text-[#64748B] mt-0.5">${escapeKaizenHtml(k.working_area || 'Plant')}${k.kaizen_control_no ? ` &bull; <span class="font-mono text-[#006BB6]">Kaizen: ${escapeKaizenHtml(k.kaizen_control_no)}</span>` : ''}</div>
-              <div class="text-xs font-semibold text-[#14243A] mt-2">${escapeKaizenHtml(k.challenge || '-')}</div>
-              ${k.countermeasures ? `<div class="text-[11px] text-[#475569] mt-1 bg-[#F8FAFC] p-2 rounded border border-[#E2E8F0]"><b>Countermeasure:</b> ${escapeKaizenHtml(k.countermeasures)}</div>` : ''}
-            </div>
-            <div class="flex items-center justify-between gap-2 pt-2 border-t border-[#E2E8F0] text-[11px]">
-              <select onchange="updateProblemStatus(${k.id}, this.value)" class="bg-[#F8FAFC] border border-[#CBD5E1] rounded px-2 py-1 text-[11px] font-semibold text-[#14243A]">
-                <option value="Not Started" ${normSt === 'Not Started' ? 'selected' : ''}>Not Started</option>
-                <option value="UnderProgress" ${normSt === 'UnderProgress' ? 'selected' : ''}>UnderProgress</option>
-                <option value="Completed" ${normSt === 'Completed' ? 'selected' : ''}>Completed</option>
-              </select>
-              <span class="font-mono font-bold text-emerald-700">₹${impVal.toLocaleString('en-IN')}</span>
-            </div>
-          </div>`;
-      }).join('');
     }
 
     let kaizensData = [];
