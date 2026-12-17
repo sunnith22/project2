@@ -20,6 +20,7 @@ from emp_sync import (
     mark_startup_sync_done
 )
 from kaizen_sync import fetch_and_sync_kaizens_from_api
+from digest_mailer import run_due_progress_digests
 from routes.auth_sync_routes import auth_bp
 from routes.dashboard_routes import dashboard_bp
 from routes.employees_routes import employees_bp
@@ -65,7 +66,7 @@ def _scheduled_kaizen_sync(conn):
         )
 
 
-start_background_sync_scheduler(get_db, extra_sync_fns=[_scheduled_kaizen_sync])
+start_background_sync_scheduler(get_db, extra_sync_fns=[_scheduled_kaizen_sync, run_due_progress_digests])
 
 _emp_startup_ready = bool(config.TIEI_EMP_API_URL or os.path.exists(getattr(config, 'LOCAL_FALLBACK_FILE', '')))
 _kaizen_startup_ready = bool(

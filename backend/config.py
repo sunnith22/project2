@@ -108,3 +108,4 @@ SMTP_FROM_EMAIL = os.environ.get("SMTP_FROM_EMAIL", "").strip() or SMTP_USER or 
 SMTP_FROM_NAME = os.environ.get("SMTP_FROM_NAME", "TIEI TPS Competency Portal").strip()
 SMTP_TIMEOUT = int(os.environ.get("SMTP_TIMEOUT", "15") or 15)
 EMAIL_FALLBACK_TO_BOSS = os.environ.get("EMAIL_FALLBACK_TO_BOSS", "true").lower() in ("true", "1", "yes")
+PROGRESS_DIGEST_ENABLED = os.environ.get("PROGRESS_DIGEST_ENABLED", "true").lower() in ("true", "1", "yes")

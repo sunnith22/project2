@@ -220,6 +220,21 @@ def ensure_tables(conn):
     )
     ''')
 
+    # 10. Periodic Progress Digest Dispatch Deduplication Log
+    cursor.execute('''
+    CREATE TABLE IF NOT EXISTS digest_dispatches (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        digest_key TEXT UNIQUE,
+        digest_type TEXT,
+        period_label TEXT,
+        recipient_emp_no TEXT,
+        recipient_email TEXT,
+        status TEXT,
+        summary TEXT,
+        created_at TEXT
+    )
+    ''')
+
     conn.commit()
 
 def _list_columns(conn, table_name):
@@ -332,7 +347,7 @@ def ensure_app_schema(conn):
         for seq_tbl in (
             'employees', 'training_batches', 'batch_enrollments',
             'training_attendance', 'department_nominations', 'certifications',
-            'komarigoto', 'kaizen_requests', 'email_logs'
+            'komarigoto', 'kaizen_requests', 'email_logs', 'digest_dispatches'
         ):
             try:
                 cursor.execute(

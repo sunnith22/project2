@@ -19,6 +19,7 @@ from kaizen_sync import (
     APPROVED_KAIZEN_STATUSES
 )
 from mailer import send_batch_schedule_emails
+from digest_mailer import get_due_digest_windows, dispatch_progress_digest, _prev_month_bounds
 from core import (
     BASE_DIR, UPLOAD_FOLDER, UPLOAD_AVATAR_FOLDER, get_db,
     TPS_BASIC_ROLES, TPS_ADVANCE_ROLES, TPS_ELIGIBLE_ROLES,
@@ -1419,6 +1420,57 @@ def get_attendance_summary():
         "sessions": sessions,
         "candidates": candidates
     })
+
+
+@batches_kaizen_bp.route('/api/digests/run', methods=['POST'])
+def run_progress_digest_endpoint():
+    """
+    Admin-only manual trigger / preview endpoint for Monthly (Managers & Coordinator)
+    and Bi-Weekly (GL Level) competency progress digest emails.
+    """
+    conn = get_db()
+    ensure_app_schema(conn)
+    cursor = conn.cursor()
+    data = request.get_json(silent=True) or {}
+    auth_role = request.headers.get('X-User-Role') or data.get('user_role')
+    auth_emp_no = request.headers.get('X-User-Emp-No') or data.get('user_emp_no')
+    if auth_emp_no:
+        ar = cursor.execute(
+            'SELECT hierarchy_role FROM employees WHERE UPPER(emp_no) = ?',
+            (str(auth_emp_no).strip().upper(),)
+        ).fetchone()
+        if ar:
+            auth_role = ar['hierarchy_role'] if isinstance(ar, dict) else ar[0]
+    if not is_tps_admin_user(auth_role, auth_emp_no):
+        conn.close()
+        return jsonify({"success": False, "error": "Access Denied: Only TPS Coordinator or Trainer can run progress digests."}), 403
+
+    scope = str(data.get('scope') or 'monthly').strip().lower()
+    dry_run = bool(data.get('dry_run', False))
+    include_empty = bool(data.get('include_empty', False))
+    now_dt = datetime.now()
+    cur_start = now_dt.replace(day=1).strftime('%Y-%m-%d')
+    cur_end = now_dt.strftime('%Y-%m-%d')
+    default_start = data.get('start_date') or cur_start
+    default_end = data.get('end_date') or cur_end
+    default_label = data.get('period_label') or now_dt.strftime('%b %Y')
+
+    scopes = ['monthly', 'gl_biweekly'] if scope == 'all' else [scope]
+    results = []
+    for sc in scopes:
+        if sc not in ('monthly', 'gl_biweekly'):
+            continue
+        win = {
+            "scope": sc,
+            "period_key": data.get('period_key') or f"MANUAL:{sc}:{default_start}_{default_end}",
+            "period_label": default_label,
+            "start_date": default_start,
+            "end_date": default_end,
+            "cadence_label": "Monthly Progress Summary" if sc == 'monthly' else "Bi-Weekly Team Progress Update",
+        }
+        results.append(dispatch_progress_digest(conn, win, dry_run=dry_run, include_empty=include_empty))
+    conn.close()
+    return jsonify({"success": True, "results": results})
 
 # ==========================================
 # DEPARTMENT TPS NOMINATIONS / PROPOSALS (API-FED VIEW)
