@@ -33,6 +33,42 @@ from core import (
 
 dashboard_bp = Blueprint('dashboard_bp', __name__)
 
+
+def _get_completed_training_emp_nos(cursor):
+    """Returns sets of uppercase emp_nos who completed TPS Basics or TPS Advance training."""
+    completed_basic_nos = set()
+    completed_adv_nos = set()
+    try:
+        be_rows = cursor.execute("""
+            SELECT be.emp_no, be.category,
+                   COALESCE(be.completion_status, '') AS completion_status,
+                   COALESCE(tb.status, '') AS batch_status
+            FROM batch_enrollments be
+            LEFT JOIN training_batches tb ON (be.batch_id = tb.id OR be.batch_code = tb.batch_code)
+        """).fetchall()
+        for br in be_rows:
+            bd = dict(br)
+            b_eno = str(bd.get('emp_no') or '').strip().upper()
+            b_cat = str(bd.get('category') or '').strip()
+            comp_st = str(bd.get('completion_status') or '').strip().lower()
+            b_st = str(bd.get('batch_status') or '').strip().lower()
+            if not b_eno:
+                continue
+            is_done = (
+                comp_st in ('training completed', 'certified', 'completed')
+                or comp_st.startswith('stage ')
+                or (b_st == 'completed' and comp_st not in ('dropped', 'cancelled'))
+            )
+            if not is_done:
+                continue
+            if b_cat == 'TPS Advance':
+                completed_adv_nos.add(b_eno)
+            else:
+                completed_basic_nos.add(b_eno)
+    except Exception:
+        pass
+    return completed_basic_nos, completed_adv_nos
+
 @dashboard_bp.route('/api/stats')
 def get_stats():
     trigger_debounced_emp_sync(get_db)
@@ -118,37 +154,7 @@ def get_stats():
     program_emps = [e for e in scoped_emps if e.get('hierarchy_role') in TPS_ELIGIBLE_ROLES]
 
     # Identify associates who completed training in completed batches (excludes scheduled-only batches like Jan 2027 Batch 4)
-    completed_basic_nos = set()
-    completed_adv_nos = set()
-    try:
-        be_rows = cursor.execute("""
-            SELECT be.emp_no, be.category,
-                   COALESCE(be.completion_status, '') AS completion_status,
-                   COALESCE(tb.status, '') AS batch_status
-            FROM batch_enrollments be
-            LEFT JOIN training_batches tb ON (be.batch_id = tb.id OR be.batch_code = tb.batch_code)
-        """).fetchall()
-        for br in be_rows:
-            bd = dict(br)
-            b_eno = str(bd.get('emp_no') or '').strip().upper()
-            b_cat = str(bd.get('category') or '').strip()
-            comp_st = str(bd.get('completion_status') or '').strip().lower()
-            b_st = str(bd.get('batch_status') or '').strip().lower()
-            if not b_eno:
-                continue
-            is_done = (
-                comp_st in ('training completed', 'certified', 'completed')
-                or comp_st.startswith('stage ')
-                or (b_st == 'completed' and comp_st not in ('dropped', 'cancelled'))
-            )
-            if not is_done:
-                continue
-            if b_cat == 'TPS Advance':
-                completed_adv_nos.add(b_eno)
-            else:
-                completed_basic_nos.add(b_eno)
-    except Exception:
-        pass
+    completed_basic_nos, completed_adv_nos = _get_completed_training_emp_nos(cursor)
 
     total_emps = len(program_emps)
     trained_emps = sum(1 for e in program_emps if (e.get('training_status') or 0) >= 2)
@@ -325,6 +331,8 @@ def get_stats():
             "eligible_advance": 0,
             "basic_certified": 0,
             "advance_certified": 0,
+            "basic_trained": 0,
+            "advance_trained": 0,
             "departments": set()
         } for z in PLANT_MAP_ZONES
     }
@@ -333,14 +341,25 @@ def get_stats():
         zdata = zone_agg[zid]
         zdata["total_employees"] += 1
         zdata["departments"].add(e.get('working_area') or 'GD')
+        eno_u = str(e.get('emp_no') or '').strip().upper()
+        is_b = is_emp_basic_certified(e)
+        is_a = is_emp_advance_certified(e)
+        ts_num = int(e.get('training_status') or 0)
+        is_b_tr = is_b or (e.get('hierarchy_role') in TPS_BASIC_ROLES and (ts_num >= 2 or eno_u in completed_basic_nos))
+        is_a_tr = is_a or (e.get('hierarchy_role') in TPS_ADVANCE_ROLES and (ts_num >= 2 or eno_u in completed_adv_nos))
+
         if e.get('hierarchy_role') in TPS_BASIC_ROLES:
             zdata["eligible_basic"] += 1
         if e.get('hierarchy_role') in TPS_ADVANCE_ROLES:
             zdata["eligible_advance"] += 1
-        if is_emp_basic_certified(e):
+        if is_b:
             zdata["basic_certified"] += 1
-        if is_emp_advance_certified(e):
+        if is_a:
             zdata["advance_certified"] += 1
+        if is_b_tr:
+            zdata["basic_trained"] += 1
+        if is_a_tr:
+            zdata["advance_trained"] += 1
 
     plant_map_stats = []
     for z in PLANT_MAP_ZONES:
@@ -354,6 +373,8 @@ def get_stats():
             "eligible_advance": zd["eligible_advance"],
             "basic_certified": zd["basic_certified"],
             "advance_certified": zd["advance_certified"],
+            "basic_trained": zd["basic_trained"],
+            "advance_trained": zd["advance_trained"],
             "department_count": len(zd["departments"])
         })
 
@@ -538,6 +559,9 @@ def get_plant_map_zone_drilldown(zone_id):
     """
     zone_key = str(zone_id or '').upper()
     category_filter = str(request.args.get('category', 'all')).lower()
+    map_mode = str(request.args.get('mode', 'certified')).strip().lower()
+    if map_mode not in ('certified', 'trained'):
+        map_mode = 'certified'
     supervisor = request.args.get('supervisor') or request.args.get('emp_no')
     dept_filter = (request.args.get('department') or request.args.get('dept') or '').strip()
     dept_filter_up = dept_filter.upper() if dept_filter and dept_filter.upper() != 'ALL' else ''
@@ -574,13 +598,15 @@ def get_plant_map_zone_drilldown(zone_id):
 
     rows = cursor.execute(
         f"""SELECT id, emp_no, name, working_area, designation, hierarchy_role, boss_name,
-                   current_level, practitioner_certified, champion_certified,
+                   current_level, training_status, practitioner_certified, champion_certified,
                    COALESCE(tps_basic_certified, 0) as tps_basic_certified,
                    COALESCE(tps_advance_certified, 0) as tps_advance_certified
             FROM employees{scope_where}
             ORDER BY hierarchy_rank ASC, name ASC""",
         params
     ).fetchall()
+
+    completed_basic_nos, completed_adv_nos = _get_completed_training_emp_nos(cursor)
 
     # Load latest certification info per emp_id
     cert_rows = cursor.execute("SELECT emp_id, cert_no, level_name, issue_date, batch_code FROM certifications ORDER BY id DESC").fetchall()
@@ -597,6 +623,8 @@ def get_plant_map_zone_drilldown(zone_id):
     eligible_advance = 0
     basic_count = 0
     advance_count = 0
+    basic_trained_count = 0
+    advance_trained_count = 0
 
     for r in rows:
         e = dict(r)
@@ -616,7 +644,9 @@ def get_plant_map_zone_drilldown(zone_id):
                 "eligible_basic": 0,
                 "eligible_advance": 0,
                 "basic_certified": 0,
-                "advance_certified": 0
+                "advance_certified": 0,
+                "basic_trained": 0,
+                "advance_trained": 0
             }
         area_map[wa]["total"] += 1
 
@@ -627,33 +657,54 @@ def get_plant_map_zone_drilldown(zone_id):
             eligible_advance += 1
             area_map[wa]["eligible_advance"] += 1
 
+        eno_u = str(e.get('emp_no') or '').strip().upper()
+        ts_num = int(e.get('training_status') or 0)
         is_b = is_emp_basic_certified(e)
         is_a = is_emp_advance_certified(e)
+        is_b_tr = is_b or (e.get('hierarchy_role') in TPS_BASIC_ROLES and (ts_num >= 2 or eno_u in completed_basic_nos))
+        is_a_tr = is_a or (e.get('hierarchy_role') in TPS_ADVANCE_ROLES and (ts_num >= 2 or eno_u in completed_adv_nos))
+
         if is_b:
             basic_count += 1
             area_map[wa]["basic_certified"] += 1
         if is_a:
             advance_count += 1
             area_map[wa]["advance_certified"] += 1
+        if is_b_tr:
+            basic_trained_count += 1
+            area_map[wa]["basic_trained"] += 1
+        if is_a_tr:
+            advance_trained_count += 1
+            area_map[wa]["advance_trained"] += 1
+
+        match_b = is_b_tr if map_mode == 'trained' else is_b
+        match_a = is_a_tr if map_mode == 'trained' else is_a
 
         include = False
         tps_cat = None
         if category_filter == 'roster':
             include = True
             tps_cat = 'TPS Advance' if e.get('hierarchy_role') in TPS_ADVANCE_ROLES else 'TPS Basics'
-        elif category_filter == 'basic' and is_b:
+        elif category_filter == 'basic' and match_b:
             include = True
             tps_cat = 'TPS Basics'
-        elif category_filter == 'advance' and is_a:
+        elif category_filter == 'advance' and match_a:
             include = True
             tps_cat = 'TPS Advance'
-        elif category_filter == 'all' and (is_b or is_a):
+        elif category_filter == 'all' and (match_b or match_a):
             include = True
-            tps_cat = 'TPS Advance' if is_a else 'TPS Basics'
+            tps_cat = 'TPS Advance' if match_a else 'TPS Basics'
 
         if include:
             cinfo = cert_by_emp.get(e['id'], {})
-            default_status = 'Certified' if (is_b or is_a) else ('In Training' if (e.get('training_status') or 0) >= 1 else 'Pending')
+            if is_b or is_a:
+                default_status = 'Certified'
+            elif is_b_tr or is_a_tr:
+                default_status = 'Training Completed'
+            elif ts_num >= 1:
+                default_status = 'In Training'
+            else:
+                default_status = 'Pending'
             certified_associates.append({
                 "id": e['id'],
                 "emp_no": e['emp_no'],
@@ -668,16 +719,24 @@ def get_plant_map_zone_drilldown(zone_id):
                 "batch_code": cinfo.get('batch_code') or '-'
             })
 
-    area_summary = sorted(area_map.values(), key=lambda x: (x['basic_certified'] + x['advance_certified'], x['total']), reverse=True)
+    sort_key = (
+        (lambda x: (x['basic_trained'] + x['advance_trained'], x['total']))
+        if map_mode == 'trained'
+        else (lambda x: (x['basic_certified'] + x['advance_certified'], x['total']))
+    )
+    area_summary = sorted(area_map.values(), key=sort_key, reverse=True)
     conn.close()
     return jsonify({
         "zone": zone_meta,
+        "mode": map_mode,
         "category_filter": category_filter,
         "total_employees": total_employees,
         "eligible_basic": eligible_basic,
         "eligible_advance": eligible_advance,
         "basic_certified": basic_count,
         "advance_certified": advance_count,
+        "basic_trained": basic_trained_count,
+        "advance_trained": advance_trained_count,
         "area_summary": area_summary,
         "certified_associates": certified_associates
     })

@@ -819,10 +819,20 @@
                 <span class="w-1 h-4 rounded-full bg-[#006BB6]"></span>
                 <div>
                   <h3 class="ent-card-title">Plant Layout Certification Map</h3>
-                  <p class="text-xs text-[#64748B]">Click any department certification count to drill down</p>
+                  <p id="plant-map-subtitle" class="text-xs text-[#64748B]">Click any department certification count to drill down</p>
                 </div>
               </div>
-              <div class="flex flex-wrap items-center gap-2 text-xs font-semibold">
+              <div class="flex flex-wrap items-center gap-2.5 text-xs font-semibold">
+                <div class="inline-flex rounded-lg bg-[#F1F5F9] p-1 border border-[#E2E8F0]">
+                  <button type="button" id="map-mode-tab-certified" onclick="switchPlantMapMode('certified')"
+                    class="px-3 py-1 rounded-md text-xs font-semibold bg-[#006BB6] text-white shadow-xs transition">
+                    Certified
+                  </button>
+                  <button type="button" id="map-mode-tab-trained" onclick="switchPlantMapMode('trained')"
+                    class="px-3 py-1 rounded-md text-xs font-semibold text-[#475569] hover:text-[#14243A] transition">
+                    Training Completed
+                  </button>
+                </div>
                 <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
                   <span class="w-2 h-2 rounded-full bg-[#10B981]"></span>
                   Green: TPS Basics
@@ -1096,7 +1106,7 @@
                         <th class="py-2.5 px-3">Working Area</th>
                         <th class="py-2.5 px-3">Supervisor</th>
                         <th class="py-2.5 px-3 text-center">Category</th>
-                        <th class="py-2.5 px-3">Cert No</th>
+                        <th id="drilldown-status-col-hdr" class="py-2.5 px-3">Cert No</th>
                       </tr>
                     </thead>
                     <tbody id="drilldown-tbody" class="divide-y divide-[#E2E8F0]"></tbody>
@@ -3356,12 +3366,42 @@
     // ==========================================
     // PLANT LAYOUT MAP & DRILL-THROUGH
     // ==========================================
+    let activePlantMapMode = 'certified';
+
+    async function switchPlantMapMode(mode) {
+      activePlantMapMode = mode === 'trained' ? 'trained' : 'certified';
+      const btnCert = document.getElementById('map-mode-tab-certified');
+      const btnTrn = document.getElementById('map-mode-tab-trained');
+      const subEl = document.getElementById('plant-map-subtitle');
+      const isTr = activePlantMapMode === 'trained';
+      if (btnCert) {
+        btnCert.className = !isTr
+          ? 'px-3 py-1 rounded-md text-xs font-semibold bg-[#006BB6] text-white shadow-xs transition'
+          : 'px-3 py-1 rounded-md text-xs font-semibold text-[#475569] hover:text-[#14243A] transition';
+      }
+      if (btnTrn) {
+        btnTrn.className = isTr
+          ? 'px-3 py-1 rounded-md text-xs font-semibold bg-[#009D91] text-white shadow-xs transition'
+          : 'px-3 py-1 rounded-md text-xs font-semibold text-[#475569] hover:text-[#14243A] transition';
+      }
+      if (subEl) {
+        subEl.innerText = isTr
+          ? 'Showing associates who completed TPS training — click any department count to drill down'
+          : 'Click any department certification count to drill down';
+      }
+      renderPlantLayoutMap();
+      if (currentDrillZoneId) {
+        await loadMapZoneDrilldown();
+      }
+    }
+
     function renderPlantLayoutMap() {
       const zones = statsData.plant_map_stats || [];
+      const isTr = activePlantMapMode === 'trained';
       zones.forEach(z => {
         const zid = z.zone_id;
-        const bCount = z.basic_certified || 0;
-        const aCount = z.advance_certified || 0;
+        const bCount = (isTr ? z.basic_trained : z.basic_certified) || 0;
+        const aCount = (isTr ? z.advance_trained : z.advance_certified) || 0;
 
         const bText = document.getElementById(`map-count-${zid}-basic`);
         const aText = document.getElementById(`map-count-${zid}-advance`);
@@ -3399,8 +3439,11 @@
     async function openMapZoneDrilldown(zoneId, category) {
       currentDrillZoneId = zoneId;
       const zoneInfo = (statsData?.plant_map_stats || []).find(z => z.zone_id === zoneId);
-      const hasCerts = zoneInfo ? ((zoneInfo.basic_certified || 0) + (zoneInfo.advance_certified || 0) > 0) : true;
-      currentDrillCategory = (category && category !== 'all') ? category : (hasCerts ? 'all' : 'roster');
+      const isTr = activePlantMapMode === 'trained';
+      const bVal = zoneInfo ? ((isTr ? zoneInfo.basic_trained : zoneInfo.basic_certified) || 0) : 0;
+      const aVal = zoneInfo ? ((isTr ? zoneInfo.advance_trained : zoneInfo.advance_certified) || 0) : 0;
+      const hasMatches = (bVal + aVal) > 0;
+      currentDrillCategory = (category && category !== 'all') ? category : (hasMatches ? 'all' : 'roster');
       currentDrillAreaFilter = 'ALL';
       const panel = document.getElementById('plant-map-drilldown-panel');
       if (panel) { panel.classList.remove('hidden'); panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
@@ -3421,6 +3464,12 @@
     async function loadMapZoneDrilldown() {
       if (!currentDrillZoneId) return;
       const sup = currentUser ? currentUser.emp_no : 'TPS001';
+      const isTr = activePlantMapMode === 'trained';
+
+      const allBtn = document.getElementById('drill-cat-all');
+      if (allBtn) allBtn.innerText = isTr ? 'All Trained' : 'All Certified';
+      const colHdr = document.getElementById('drilldown-status-col-hdr');
+      if (colHdr) colHdr.innerText = isTr ? 'Training / Cert Status' : 'Cert No';
 
       ['all', 'basic', 'advance', 'roster'].forEach(cat => {
         const btn = document.getElementById(`drill-cat-${cat}`);
@@ -3440,16 +3489,17 @@
       });
 
       const tbody = document.getElementById('drilldown-tbody');
-      if (tbody) tbody.innerHTML = '<tr><td colspan="7" class="p-4 text-center text-[#64748B]">Loading certified associates...</td></tr>';
+      if (tbody) tbody.innerHTML = '<tr><td colspan="7" class="p-4 text-center text-[#64748B]">Loading associates...</td></tr>';
 
       try {
         const activeDept = getSelectedDashboardDept();
         const deptQuery = activeDept && activeDept !== 'ALL' ? `&department=${encodeURIComponent(activeDept)}` : '';
-        const res = await fetch(`/api/plant_map/zone/${currentDrillZoneId}?category=${currentDrillCategory}&supervisor=${encodeURIComponent(sup)}${deptQuery}`);
+        const res = await fetch(`/api/plant_map/zone/${currentDrillZoneId}?category=${currentDrillCategory}&mode=${activePlantMapMode}&supervisor=${encodeURIComponent(sup)}${deptQuery}`);
         currentDrillData = await res.json();
         document.getElementById('drilldown-zone-title').innerText = `${currentDrillData.zone.label} — ${currentDrillData.zone.sub_label}`;
-        document.getElementById('drilldown-zone-subtitle').innerText =
-          `Total: ${currentDrillData.total_employees} | TPS Basics Certified: ${currentDrillData.basic_certified} (${currentDrillData.eligible_basic} AE/TL) | TPS Advance Certified: ${currentDrillData.advance_certified} (${currentDrillData.eligible_advance} GL/AM/DM)`;
+        document.getElementById('drilldown-zone-subtitle').innerText = isTr
+          ? `Total: ${currentDrillData.total_employees} | TPS Basics Training Completed: ${currentDrillData.basic_trained} (${currentDrillData.eligible_basic} AE/TL) | TPS Advance Training Completed: ${currentDrillData.advance_trained} (${currentDrillData.eligible_advance} GL/AM/DM)`
+          : `Total: ${currentDrillData.total_employees} | TPS Basics Certified: ${currentDrillData.basic_certified} (${currentDrillData.eligible_basic} AE/TL) | TPS Advance Certified: ${currentDrillData.advance_certified} (${currentDrillData.eligible_advance} GL/AM/DM)`;
 
         renderDrilldownAreaChips();
         renderDrilldownTable();
@@ -3466,11 +3516,14 @@
       const container = document.getElementById('drilldown-area-chips');
       if (!container || !currentDrillData) return;
       const areas = currentDrillData.area_summary || [];
+      const isTr = (currentDrillData.mode || activePlantMapMode) === 'trained';
       let html = `<button onclick="setDrilldownAreaFilter('ALL')" class="px-2.5 py-1 rounded text-xs font-semibold border ${currentDrillAreaFilter === 'ALL' ? 'bg-[#006BB6] text-white border-[#006BB6]' : 'bg-white text-[#14243A] border-[#CBD5E1]'}">All (${areas.length})</button>`;
       areas.forEach(a => {
         const active = currentDrillAreaFilter === a.working_area;
-        const bTxt = a.basic_certified > 0 ? `<span class="text-[#10B981] font-bold ml-1">${a.basic_certified}B</span>` : '';
-        const aTxt = a.advance_certified > 0 ? `<span class="text-[#F58220] font-bold ml-1">${a.advance_certified}A</span>` : '';
+        const bVal = (isTr ? a.basic_trained : a.basic_certified) || 0;
+        const aVal = (isTr ? a.advance_trained : a.advance_certified) || 0;
+        const bTxt = bVal > 0 ? `<span class="text-[#10B981] font-bold ml-1">${bVal}B</span>` : '';
+        const aTxt = aVal > 0 ? `<span class="text-[#F58220] font-bold ml-1">${aVal}A</span>` : '';
         html += `<button onclick="setDrilldownAreaFilter('${a.working_area.replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded text-xs font-medium border ${active ? 'bg-[#EBF3FB] border-[#006BB6] text-[#006BB6]' : 'bg-white border-[#E2E8F0] text-[#64748B]'}">${a.working_area} (${a.total}) ${bTxt}${aTxt}</button>`;
       });
       container.innerHTML = html;
@@ -3483,7 +3536,8 @@
       if (currentDrillAreaFilter !== 'ALL') rows = rows.filter(r => r.working_area === currentDrillAreaFilter);
 
       if (rows.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-[#64748B]">0 certified associates matching this filter in ${currentDrillAreaFilter === 'ALL' ? currentDrillData.zone.label : currentDrillAreaFilter}.</td></tr>`;
+        const emptyKind = (currentDrillData.mode || activePlantMapMode) === 'trained' ? 'training-completed' : 'certified';
+        tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-[#64748B]">0 ${emptyKind} associates matching this filter in ${currentDrillAreaFilter === 'ALL' ? currentDrillData.zone.label : currentDrillAreaFilter}.</td></tr>`;
         return;
       }
 
