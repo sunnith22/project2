@@ -683,11 +683,33 @@ def remove_batch_member(batch_identifier, emp_no):
     conn.close()
     return jsonify({"success": True, "enrolled_count": total_now})
 
-@batches_kaizen_bp.route('/api/training_batches/<batch_identifier>/sessions', methods=['POST'])
+@batches_kaizen_bp.route('/api/training_batches/<batch_identifier>/sessions', methods=['GET', 'POST', 'DELETE'])
 def add_batch_session(batch_identifier):
     conn = get_db()
     ensure_app_schema(conn)
     cursor = conn.cursor()
+
+    batch = _get_batch_row(cursor, batch_identifier)
+    if not batch:
+        conn.close()
+        return jsonify({"success": False, "error": "Batch not found"}), 404
+
+    if request.method == 'GET':
+        rows = cursor.execute(
+            '''SELECT session_date,
+                      MAX(COALESCE(session_topic, '')) AS session_topic,
+                      COUNT(*) AS total_records,
+                      SUM(CASE WHEN status = 'Present' THEN 1 ELSE 0 END) AS present_count,
+                      SUM(CASE WHEN status = 'Absent' THEN 1 ELSE 0 END) AS absent_count
+               FROM training_attendance
+               WHERE batch_id = ? OR batch_code = ?
+               GROUP BY session_date
+               ORDER BY session_date ASC''',
+            (batch['id'], batch['batch_code'])
+        ).fetchall()
+        conn.close()
+        return jsonify([dict(r) for r in rows])
+
     data = request.get_json(silent=True) or {}
     auth_role = request.headers.get('X-User-Role') or data.get('user_role')
     auth_emp_no = request.headers.get('X-User-Emp-No') or data.get('user_emp_no')
@@ -701,10 +723,19 @@ def add_batch_session(batch_identifier):
         conn.close()
         return jsonify({"success": False, "error": "Access Denied"}), 403
 
-    batch = _get_batch_row(cursor, batch_identifier)
-    if not batch:
+    if request.method == 'DELETE':
+        session_date = str(request.args.get('session_date') or data.get('session_date') or '').strip()
+        if not session_date:
+            conn.close()
+            return jsonify({"success": False, "error": "Session date is required to delete a session."}), 400
+        cursor.execute(
+            'DELETE FROM training_attendance WHERE (batch_id = ? OR batch_code = ?) AND session_date = ?',
+            (batch['id'], batch['batch_code'], session_date)
+        )
+        deleted_rows = cursor.rowcount
+        conn.commit()
         conn.close()
-        return jsonify({"success": False, "error": "Batch not found"}), 404
+        return jsonify({"success": True, "session_date": session_date, "deleted_rows": deleted_rows})
 
     session_date = str(data.get('session_date') or '').strip()
     start_time = str(data.get('start_time') or batch.get('start_time') or '09:00').strip()

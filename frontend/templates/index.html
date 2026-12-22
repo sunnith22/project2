@@ -2329,7 +2329,27 @@
                 <th class="py-2 px-2.5 text-center admin-batch-col hidden">Remove</th>
               </tr>
             </thead>
-            <tbody id="modal-batch-members-tbody" class="divide-y divide-[#E2E8F0]"></tbody>
+          <tbody id="modal-batch-members-tbody" class="divide-y divide-[#E2E8F0]"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="space-y-2 pt-2 border-t border-[#E2E8F0]">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h4 class="font-semibold text-[#14243A] text-sm">Training Sessions (<span id="modal-batch-sessions-count">0</span>)</h4>
+          <span class="text-xs text-[#64748B]">Sessions scheduled for this batch</span>
+        </div>
+        <div class="overflow-x-auto border border-[#E2E8F0] rounded-lg">
+          <table class="w-full text-left text-[13px] whitespace-nowrap">
+            <thead class="ent-table-head font-semibold text-xs">
+              <tr>
+                <th class="py-2 px-3">Session Date</th>
+                <th class="py-2 px-3">Topic / Time</th>
+                <th class="py-2 px-3 text-center">Present / Total</th>
+                <th class="py-2 px-2.5 text-center admin-batch-col hidden">Delete</th>
+              </tr>
+            </thead>
+            <tbody id="modal-batch-sessions-tbody" class="divide-y divide-[#E2E8F0]"></tbody>
           </table>
         </div>
       </div>
@@ -2337,6 +2357,77 @@
       <div class="flex justify-end pt-2 border-t border-[#E2E8F0]">
         <button onclick="closeBatchDetailsModal()" class="px-4 py-2 bg-[#F4F7FA] hover:bg-slate-200 text-[#14243A] font-semibold rounded-lg text-sm">Close</button>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL: UPDATE TPS STAGE WITH MANDATORY PDF PROOF (TRAINER / COORDINATOR ONLY) -->
+  <div id="stage-update-modal" class="fixed inset-0 bg-slate-900/50 hidden z-50 flex items-center justify-center p-3 sm:p-4">
+    <div class="ent-card max-w-lg w-full p-5 sm:p-6 space-y-4 max-h-[92vh] overflow-y-auto custom-scrollbar shadow-xl">
+      <div class="flex justify-between items-start border-b border-[#E2E8F0] pb-3">
+        <div>
+          <span class="text-xs font-semibold text-[#006BB6] uppercase tracking-wider">Skill Matrix Stage Update</span>
+          <h3 id="stage-modal-emp-title" class="text-lg font-semibold text-[#14243A] mt-0.5">Associate Name</h3>
+          <p id="stage-modal-emp-sub" class="text-xs text-[#64748B]">Current Stage: -</p>
+        </div>
+        <button type="button" onclick="closeStageUpdateModal()" class="w-8 h-8 rounded-lg bg-[#F4F7FA] text-[#64748B] hover:text-[#14243A] flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <form id="stage-update-form" onsubmit="submitStageUpdateModal(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-[#14243A] mb-1">Select Updated TPS Stage <span class="text-[#DC2626]">*</span></label>
+          <select id="stage-update-select" required class="w-full bg-white border border-[#CBD5E1] rounded-lg px-3 py-2 text-[13px] font-medium text-[#14243A] focus:outline-none focus:border-[#006BB6]">
+            <optgroup label="Basic Level (Stages 2–8)">
+              <option value="2">2. Study Process</option>
+              <option value="3">3. Prioritise Komarigoto</option>
+              <option value="4">4. TPS Board Preparation</option>
+              <option value="5">5. Sup / Mgr Review</option>
+              <option value="6">6. Trainer Review</option>
+              <option value="7">7. Top Management Presentation</option>
+              <option value="8">8. Certification (TPS Practitioner)</option>
+            </optgroup>
+            <optgroup label="Advance Level (Stages 9–15)">
+              <option value="9">9. Jishuken 1</option>
+              <option value="10">10. Jishuken 2</option>
+              <option value="11">11. Jishuken Board Presentation</option>
+              <option value="12">12. Supervisor / Manager Presentation</option>
+              <option value="13">13. Trainer Review</option>
+              <option value="14">14. Top Management Presentation</option>
+              <option value="15">15. TPS Champion Certificate</option>
+            </optgroup>
+          </select>
+          <div class="text-[11px] text-[#64748B] mt-1">Stage 1 (Training) updates automatically when the training batch ends.</div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-[#14243A] mb-1">
+            Upload Verification Proof (PDF Mandatory) <span class="text-[#DC2626]">*</span>
+          </label>
+          <div class="rounded-lg border-2 border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-3 text-center space-y-1.5">
+            <input type="file" id="stage-update-pdf-input" accept=".pdf,application/pdf" onchange="onStagePdfSelected(this)" required
+              class="block w-full text-xs text-[#475569] file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-[#006BB6] file:text-white hover:file:bg-[#0878CD] cursor-pointer">
+            <div id="stage-pdf-status" class="text-[11px] text-[#64748B]">Only .pdf files are accepted. Stage cannot be updated without PDF proof.</div>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-[#14243A] mb-1">Remarks (Optional)</label>
+          <input type="text" id="stage-update-remarks" placeholder="Review notes, score, or date..." class="w-full bg-white border border-[#CBD5E1] rounded-lg px-3 py-2 text-[13px] focus:outline-none focus:border-[#006BB6]">
+        </div>
+
+        <div id="stage-modal-history-wrap" class="hidden space-y-1.5">
+          <div class="text-xs font-semibold text-[#14243A]">Uploaded PDF Proofs</div>
+          <div id="stage-modal-history-list" class="max-h-32 overflow-y-auto custom-scrollbar border border-[#E2E8F0] rounded-lg divide-y divide-[#E2E8F0] text-xs bg-white"></div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2 border-t border-[#E2E8F0]">
+          <button type="button" onclick="closeStageUpdateModal()" class="px-4 py-2 rounded-lg bg-[#F4F7FA] hover:bg-slate-200 text-[#14243A] font-semibold text-xs">Cancel</button>
+          <button type="submit" id="btn-submit-stage-update" class="px-4 py-2 rounded-lg bg-[#006BB6] hover:bg-[#0878CD] text-white font-semibold text-xs flex items-center gap-1.5">
+            <i class="fa-solid fa-file-arrow-up"></i><span>Upload PDF &amp; Save Stage</span>
+          </button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -4529,6 +4620,61 @@
       document.getElementById('modal-batch-members-count').innerText = currentBatchMembersList.length;
       renderBatchMembersModalTable(currentBatchMembersList);
       updateBatchCertCountLabel();
+      await loadBatchSessionsModal(batchCode);
+    }
+
+    async function loadBatchSessionsModal(batchCode) {
+      const tbody = document.getElementById('modal-batch-sessions-tbody');
+      const countEl = document.getElementById('modal-batch-sessions-count');
+      if (!tbody) return;
+      try {
+        const res = await fetch(`/api/training_batches/${encodeURIComponent(batchCode)}/sessions`);
+        const sessions = await res.json();
+        const list = Array.isArray(sessions) ? sessions : [];
+        if (countEl) countEl.innerText = list.length;
+        const isAdmin = isAdminUser(currentUser);
+        if (!list.length) {
+          tbody.innerHTML = `<tr><td colspan="${isAdmin ? 4 : 3}" class="p-4 text-center text-xs text-[#64748B]">No sessions added for this batch yet.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = list.map(s => `
+          <tr class="ent-table-row transition">
+            <td class="py-2 px-3 font-mono font-semibold text-[#14243A]">${s.session_date || '-'}</td>
+            <td class="py-2 px-3 text-[#475569]">${s.session_topic || '-'}</td>
+            <td class="py-2 px-3 text-center font-mono text-xs">${s.present_count || 0} / ${s.total_records || 0}</td>
+            ${isAdmin ? `<td class="py-2 px-2.5 text-center"><button type="button" onclick="deleteBatchSession('${s.session_date}')" class="px-2 py-1 rounded bg-red-50 hover:bg-red-100 text-[#DC2626] text-xs font-semibold" title="Delete Session"><i class="fa-solid fa-trash-can"></i></button></td>` : ''}
+          </tr>
+        `).join('');
+      } catch (err) {
+        console.error('Session load error:', err);
+        tbody.innerHTML = '<tr><td colspan="4" class="p-4 text-center text-xs text-[#DC2626]">Failed to load sessions.</td></tr>';
+      }
+    }
+
+    async function deleteBatchSession(sessionDate) {
+      if (!currentOpenedBatch || !isAdminUser(currentUser)) return;
+      if (!confirm(`Delete training session on ${sessionDate} from batch ${currentOpenedBatch.batch_code}? Attendance records for this session date will also be removed.`)) return;
+      try {
+        const res = await fetch(
+          `/api/training_batches/${encodeURIComponent(currentOpenedBatch.batch_code)}/sessions?session_date=${encodeURIComponent(sessionDate)}`,
+          {
+            method: 'DELETE',
+            headers: {
+              'X-User-Role': currentUser.hierarchy_role || '',
+              'X-User-Emp-No': currentUser.emp_no || ''
+            }
+          }
+        );
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          alert(data.error || 'Failed to delete session.');
+          return;
+        }
+        alert(`Session ${sessionDate} deleted.`);
+        await openBatchDetailsModal(currentOpenedBatch.batch_code);
+      } catch (err) {
+        alert('Error deleting training session.');
+      }
     }
 
     function renderBatchMembersModalTable(members) {
@@ -4908,6 +5054,124 @@
       return Number(e.training_status || 0) >= 2 ? 1 : 0;
     }
 
+    let currentStageModalEmpId = null;
+
+    function openStageUpdateModal(empId) {
+      if (!isAdminUser(currentUser)) {
+        alert('Only TPS Trainer or TPS Coordinator can manually update employee stages.');
+        return;
+      }
+      const emp = (employeesData || []).find(item => item.id === empId);
+      if (!emp) return;
+      currentStageModalEmpId = empId;
+
+      const effStg = getEffectiveEmpStage(emp);
+      document.getElementById('stage-modal-emp-title').innerText = `${emp.name} (#${emp.emp_no})`;
+      document.getElementById('stage-modal-emp-sub').innerText = `${emp.hierarchy_role} • ${emp.working_area || 'GD'} • Current: ${TPS_STAGE_LABELS[effStg] || 'Not Started'}`;
+      document.getElementById('stage-update-select').value = String(Math.max(2, effStg));
+      document.getElementById('stage-update-remarks').value = '';
+      const fileInput = document.getElementById('stage-update-pdf-input');
+      if (fileInput) fileInput.value = '';
+      document.getElementById('stage-pdf-status').innerText = 'Only .pdf files are accepted. Stage cannot be updated without PDF proof.';
+      document.getElementById('stage-pdf-status').className = 'text-[11px] text-[#64748B]';
+
+      const proofs = emp.stage_proofs || [];
+      const histWrap = document.getElementById('stage-modal-history-wrap');
+      const histList = document.getElementById('stage-modal-history-list');
+      if (proofs.length) {
+        histWrap.classList.remove('hidden');
+        histList.innerHTML = proofs.map(p => `
+          <div class="px-3 py-2 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="font-semibold text-[#14243A] truncate">${p.step_title || ('Stage ' + p.step_num)}</div>
+              <div class="text-[11px] text-[#64748B] truncate">${p.uploaded_at || ''} ${p.remarks ? '• ' + p.remarks : ''}</div>
+            </div>
+            <a href="${p.file_url}" target="_blank" class="shrink-0 px-2 py-1 rounded bg-red-50 text-[#DC2626] hover:bg-red-100 font-semibold text-[11px]">
+              <i class="fa-regular fa-file-pdf mr-1"></i>PDF
+            </a>
+          </div>
+        `).join('');
+      } else {
+        histWrap.classList.add('hidden');
+        histList.innerHTML = '';
+      }
+
+      document.getElementById('stage-update-modal').classList.remove('hidden');
+    }
+
+    function closeStageUpdateModal() {
+      document.getElementById('stage-update-modal').classList.add('hidden');
+      currentStageModalEmpId = null;
+    }
+
+    function onStagePdfSelected(input) {
+      const statusEl = document.getElementById('stage-pdf-status');
+      const f = input?.files?.[0];
+      if (!f) {
+        statusEl.innerText = 'Only .pdf files are accepted. Stage cannot be updated without PDF proof.';
+        statusEl.className = 'text-[11px] text-[#64748B]';
+        return;
+      }
+      if (!f.name.toLowerCase().endsWith('.pdf')) {
+        statusEl.innerText = `Invalid file "${f.name}". Please select a .pdf document.`;
+        statusEl.className = 'text-[11px] text-[#DC2626] font-semibold';
+        input.value = '';
+        return;
+      }
+      statusEl.innerText = `Selected: ${f.name} (${(f.size / 1024).toFixed(1)} KB)`;
+      statusEl.className = 'text-[11px] text-[#10B981] font-semibold';
+    }
+
+    async function submitStageUpdateModal(e) {
+      e.preventDefault();
+      if (!isAdminUser(currentUser) || !currentStageModalEmpId) return;
+      const fileInput = document.getElementById('stage-update-pdf-input');
+      const file = fileInput?.files?.[0];
+      if (!file) {
+        alert('Please upload a mandatory .pdf proof before saving the stage.');
+        return;
+      }
+      if (!file.name.toLowerCase().endsWith('.pdf')) {
+        alert('Only .pdf files are accepted.');
+        return;
+      }
+
+      const stageVal = document.getElementById('stage-update-select').value;
+      const remarks = document.getElementById('stage-update-remarks').value.trim();
+      const btn = document.getElementById('btn-submit-stage-update');
+      if (btn) btn.disabled = true;
+
+      try {
+        const fd = new FormData();
+        fd.append('tps_stage', stageVal);
+        fd.append('file', file);
+        fd.append('remarks', remarks);
+        fd.append('user_role', currentUser.hierarchy_role || '');
+        fd.append('user_emp_no', currentUser.emp_no || '');
+
+        const res = await fetch(`/api/employees/${currentStageModalEmpId}/stage_update`, {
+          method: 'POST',
+          headers: {
+            'X-User-Role': currentUser.hierarchy_role || '',
+            'X-User-Emp-No': currentUser.emp_no || ''
+          },
+          body: fd
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || 'Failed to update stage');
+
+        closeStageUpdateModal();
+        alert(data.message || 'Stage updated successfully.');
+        await fetchEmployees(currentUser.emp_no);
+        await fetchStats(currentUser.emp_no);
+        if (selectedEmpId) runGapAnalysis(selectedEmpId);
+      } catch (err) {
+        alert('Error: ' + err.message);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
     let skillMatrixLimit = 50;
     function renderSkillMatrix(employees) {
       const tbody = document.getElementById('skill-matrix-tbody');
@@ -4915,6 +5179,7 @@
       const list = (employees || []).filter(e => TPS_ELIGIBLE_ROLES.includes(e.hierarchy_role));
       if (!list.length) { tbody.innerHTML = '<tr><td colspan="9" class="p-6 text-center text-[#64748B]">No associates found.</td></tr>'; return; }
 
+      const canEditStage = isAdminUser(currentUser);
       const rows = list.slice(0, skillMatrixLimit).map(e => {
         const trackBadge = ['AE', 'TL'].includes(e.hierarchy_role)
           ? '<span class="px-2 py-0.5 rounded text-xs font-semibold bg-[#E6F7F5] text-[#009D91]">TPS Basics</span>'
@@ -4926,7 +5191,10 @@
         const pdfBadge = latestProof
           ? `<a href="${latestProof.file_url}" target="_blank" title="View uploaded PDF (${latestProof.filename})" class="inline-flex items-center px-1.5 py-0.5 rounded bg-red-50 text-[#DC2626] hover:bg-red-100 text-[11px] font-semibold"><i class="fa-regular fa-file-pdf"></i></a>`
           : '';
-        const stgCell = `<div class="flex items-center gap-1.5"><span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold border ${stgCls}">${TPS_STAGE_LABELS[stg] || 'Not Started'}</span>${pdfBadge}</div>`;
+        const editBtn = canEditStage
+          ? `<button type="button" onclick="openStageUpdateModal(${e.id})" class="px-2 py-0.5 rounded bg-white hover:bg-[#EBF3FB] border border-[#CBD5E1] text-[#006BB6] text-[11px] font-semibold transition" title="Update Stage (2–15) & Upload Mandatory PDF"><i class="fa-solid fa-pen-to-square mr-1"></i>Change</button>`
+          : '';
+        const stgCell = `<div class="flex items-center gap-1.5"><span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold border ${stgCls}">${TPS_STAGE_LABELS[stg] || 'Not Started'}</span>${pdfBadge}${editBtn}</div>`;
         const avgPts = Number(e.avg_kaizen_points || 0).toFixed(1);
         const ptsTip = `${e.total_kaizen_points || 0} total pts / ${e.kaizens_approved || 0} approved`;
 

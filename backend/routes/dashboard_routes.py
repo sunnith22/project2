@@ -947,10 +947,13 @@ def check_promotion_readiness(emp_id):
 
     today_dt = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
     basic_end_dt = None
-    scheduled_future_end_dt = None
+    any_done_end_dt = None
+    scheduled_basic_future_dt = None
+    any_future_end_dt = None
     any_completed_batch = False
     for br in be_rows:
         cat_l = str(br.get('cat') or '').lower()
+        is_adv = ('advance' in cat_l)
         end_dt = _parse_dt(br.get('end_date') or br.get('start_date'))
         cst = str(br.get('completion_status') or '').strip().lower()
         bst = str(br.get('batch_status') or '').strip().lower()
@@ -961,14 +964,23 @@ def check_promotion_readiness(emp_id):
         )
         if batch_finished:
             any_completed_batch = True
-        if 'advance' in cat_l or not end_dt:
+        if not end_dt:
             continue
         if batch_finished:
-            if basic_end_dt is None or end_dt > basic_end_dt:
+            if any_done_end_dt is None or end_dt > any_done_end_dt:
+                any_done_end_dt = end_dt
+            if not is_adv and (basic_end_dt is None or end_dt > basic_end_dt):
                 basic_end_dt = end_dt
         else:
-            if scheduled_future_end_dt is None or end_dt > scheduled_future_end_dt:
-                scheduled_future_end_dt = end_dt
+            if any_future_end_dt is None or end_dt > any_future_end_dt:
+                any_future_end_dt = end_dt
+            if not is_adv and (scheduled_basic_future_dt is None or end_dt > scheduled_basic_future_dt):
+                scheduled_basic_future_dt = end_dt
+
+    # Use TPS Basics batch end date if present; otherwise fallback to completed TPS Advance batch end date
+    if basic_end_dt is None and any_done_end_dt is not None:
+        basic_end_dt = any_done_end_dt
+    scheduled_future_end_dt = scheduled_basic_future_dt or any_future_end_dt
 
     # Automatically mark Stage 1 completed if enrolled in any batch whose day has ended
     eff_stage = compute_effective_tps_stage(emp, enroll_stage=(1 if any_completed_batch else 0))
@@ -1016,9 +1028,11 @@ def check_promotion_readiness(emp_id):
                     "is_overdue": False,
                     "overdue_days": 0,
                 }
+            # Never show "Pending Training" if Stage 1 is already marked completed
+            fallback_txt = "Completed (No Date)" if eff_stage >= 1 else "Pending Training"
             return {
                 "deadline_date": None,
-                "deadline_display": "Pending Training",
+                "deadline_display": fallback_txt,
                 "duration_note": duration_note,
                 "is_overdue": False,
                 "overdue_days": 0,
