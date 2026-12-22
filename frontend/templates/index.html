@@ -5187,21 +5187,32 @@
                 : '<span class="px-2 py-0.5 rounded text-xs font-semibold bg-red-100 text-[#DC2626]">GAP</span>');
           const actualCls = g.met ? 'text-[#10B981]' : (g.current ? 'text-[#006BB6]' : 'text-[#DC2626]');
           const rowBg = g.is_kaizen ? 'bg-[#FFFDF5]' : '';
+          const dlText = g.deadline_display || '-';
+          const dlNote = g.duration_note ? `<span class="block text-[10px] text-[#64748B] font-normal">${g.duration_note}</span>` : '';
+          const dlBadge = g.is_overdue
+            ? `<div class="text-[#DC2626] font-semibold">${dlText} <span class="ml-1 px-1.5 py-0.5 rounded bg-red-50 border border-red-200 text-[10px]">Overdue ${g.overdue_days}d</span>${dlNote}</div>`
+            : (dlText === '-' || dlText === 'Pending Training'
+                ? `<span class="text-[#64748B] text-xs">${dlText}${dlNote}</span>`
+                : `<div class="font-semibold ${g.met ? 'text-[#10B981]' : 'text-[#14243A]'}">${dlText}${dlNote}</div>`);
           return `
             <tr class="ent-table-row ${rowBg}">
               <td class="py-2.5 px-3 font-semibold text-[#14243A]">${g.item}</td>
               <td class="py-2.5 px-3">${lvlBadge}</td>
               <td class="py-2.5 px-3 text-[#64748B]">${g.required}</td>
               <td class="py-2.5 px-3 font-semibold ${actualCls}">${g.actual}${pdfLink}</td>
+              <td class="py-2.5 px-3">${dlBadge}</td>
               <td class="py-2.5 px-3 text-center">${statusBadge}</td>
             </tr>`;
         }).join('');
 
+        const trnDateNote = data.training_completed_date
+          ? ` &bull; Training Completed: <strong class="text-[#006BB6]">${data.training_completed_date}</strong>`
+          : '';
         container.innerHTML = `
           <div class="flex flex-wrap justify-between items-center gap-2 border-b border-[#E2E8F0] pb-2.5">
             <div>
               <h4 class="ent-card-title">Audit Target: ${targetTitle}</h4>
-              <p class="text-xs text-[#64748B]">${data.emp_name} (#${data.emp_no}) &bull; Level ${data.current_level} &bull; Current Stage: <strong class="text-[#14243A]">${curStageLbl}</strong></p>
+              <p class="text-xs text-[#64748B]">${data.emp_name} (#${data.emp_no}) &bull; Level ${data.current_level} &bull; Current Stage: <strong class="text-[#14243A]">${curStageLbl}</strong>${trnDateNote}</p>
             </div>
             <span class="px-3 py-1 rounded text-xs font-semibold ${data.eligible_for_promotion ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${data.eligibility_status}</span>
           </div>
@@ -5213,6 +5224,7 @@
                   <th class="py-2.5 px-3">Level</th>
                   <th class="py-2.5 px-3">Requirement</th>
                   <th class="py-2.5 px-3">Current</th>
+                  <th class="py-2.5 px-3">Deadline</th>
                   <th class="py-2.5 px-3 text-center">Status</th>
                 </tr>
               </thead>

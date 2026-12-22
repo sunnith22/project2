@@ -892,6 +892,7 @@ def manage_department_nominations():
 @dashboard_bp.route('/api/promotion_readiness/<int:emp_id>')
 def check_promotion_readiness(emp_id):
     import math
+    from datetime import datetime, timedelta
     conn = get_db()
     ensure_app_schema(conn)
     sync_completed_training_stages(conn)
@@ -901,6 +902,22 @@ def check_promotion_readiness(emp_id):
         conn.close()
         return jsonify({"error": "Not found"}), 404
     emp = dict(emp)
+
+    def _parse_dt(raw_s):
+        s = str(raw_s or '').strip()
+        if not s:
+            return None
+        for fmt in ('%Y-%m-%d', '%d-%m-%Y', '%d/%m/%Y', '%Y/%m/%d', '%d-%b-%Y'):
+            try:
+                return datetime.strptime(s[:11].strip(), fmt)
+            except ValueError:
+                pass
+        for fmt in ('%Y-%m-%d', '%d-%m-%Y', '%d/%m/%Y'):
+            try:
+                return datetime.strptime(s[:10], fmt)
+            except ValueError:
+                pass
+        return None
 
     # Effective TPS Journey Stage (1-10 Basic, 11-17 Advance) + uploaded PDF proofs
     eff_stage = compute_effective_tps_stage(emp)
@@ -913,6 +930,107 @@ def check_promotion_readiness(emp_id):
     for evr in ev_rows:
         evd = dict(evr)
         proofs_by_stage.setdefault(int(evd.get('step_num') or 0), []).append(evd)
+
+    # Resolve TPS Basics Training completion date from batch_enrollments / training_batches
+    eno_raw = str(emp.get('emp_no') or '').strip().upper()
+    eno_vars = sorted({eno_raw, eno_raw.lstrip('0') or '0', eno_raw.zfill(5)} if eno_raw.isdigit() else {eno_raw})
+    eno_ph = ','.join(['?'] * len(eno_vars))
+    be_rows = [
+        dict(r) for r in cursor.execute(
+            f"""SELECT be.completion_status, COALESCE(be.category, tb.category, '') AS cat,
+                       tb.start_date, tb.end_date, COALESCE(tb.status, '') AS batch_status
+                FROM batch_enrollments be
+                LEFT JOIN training_batches tb ON (be.batch_id = tb.id OR be.batch_code = tb.batch_code)
+                WHERE (be.emp_id = ? OR UPPER(COALESCE(be.emp_no, '')) IN ({eno_ph}))
+                  AND LOWER(COALESCE(be.completion_status, '')) NOT IN ('dropped', 'cancelled')""",
+            [emp_id] + eno_vars
+        ).fetchall()
+    ]
+
+    today_dt = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    basic_end_dt = None
+    scheduled_future_end_dt = None
+    for br in be_rows:
+        cat_l = str(br.get('cat') or '').lower()
+        if 'advance' in cat_l:
+            continue
+        end_dt = _parse_dt(br.get('end_date') or br.get('start_date'))
+        if not end_dt:
+            continue
+        cst = str(br.get('completion_status') or '').strip().lower()
+        bst = str(br.get('batch_status') or '').strip().lower()
+        is_done = (
+            bst == 'completed'
+            or cst in ('training completed', 'certified', 'completed')
+            or end_dt <= today_dt
+            or eff_stage >= 1
+        )
+        if is_done:
+            if basic_end_dt is None or end_dt > basic_end_dt:
+                basic_end_dt = end_dt
+        else:
+            if scheduled_future_end_dt is None or end_dt > scheduled_future_end_dt:
+                scheduled_future_end_dt = end_dt
+
+    # Fallback: Stage 1 uploaded evidence timestamp if no batch date present
+    if basic_end_dt is None and proofs_by_stage.get(1):
+        for pr in reversed(proofs_by_stage[1]):
+            dt_ev = _parse_dt(pr.get('uploaded_at'))
+            if dt_ev:
+                basic_end_dt = dt_ev
+                break
+
+    training_completed_str = basic_end_dt.strftime('%d %b %Y') if basic_end_dt else None
+
+    # Exact 12-week (84-day) TPS Basic Stage deadlines anchored from Training Completion Date (T):
+    # Stage 1: T+0d | Stage 2: +9d (1 wk + 2d) | Stage 3: +70d (3d + 2d + 1 wk + 7 wks)
+    # Stage 4: +77d (+1 wk) | Stages 5,6,7 together: +84d (+1 wk) | Stage 8: +84d (Cert)
+    BASIC_DEADLINE_OFFSETS = {
+        1: (0,  "Batch End Date"),
+        2: (9,  "1 wk + 2d"),
+        3: (70, "3d + 2d + 1 wk + 7 wks"),
+        4: (77, "+1 wk"),
+        5: (84, "1 wk (Stages 5-7)"),
+        6: (84, "1 wk (Stages 5-7)"),
+        7: (84, "1 wk (Stages 5-7)"),
+        8: (84, "Week 12 Target"),
+    }
+
+    def _compute_deadline_info(offset_days, duration_note, is_met, is_basic=True):
+        if not is_basic or offset_days is None:
+            return {
+                "deadline_date": None,
+                "deadline_display": "-",
+                "duration_note": duration_note or "",
+                "is_overdue": False,
+                "overdue_days": 0,
+            }
+        if basic_end_dt is None:
+            if scheduled_future_end_dt is not None:
+                est_dt = scheduled_future_end_dt + timedelta(days=offset_days)
+                return {
+                    "deadline_date": est_dt.strftime('%Y-%m-%d'),
+                    "deadline_display": f"Est: {est_dt.strftime('%d %b %Y')}",
+                    "duration_note": duration_note,
+                    "is_overdue": False,
+                    "overdue_days": 0,
+                }
+            return {
+                "deadline_date": None,
+                "deadline_display": "Pending Training",
+                "duration_note": duration_note,
+                "is_overdue": False,
+                "overdue_days": 0,
+            }
+        dl_dt = basic_end_dt + timedelta(days=offset_days)
+        overdue_days = (today_dt - dl_dt).days if (not is_met and today_dt > dl_dt) else 0
+        return {
+            "deadline_date": dl_dt.strftime('%Y-%m-%d'),
+            "deadline_display": dl_dt.strftime('%d %b %Y'),
+            "duration_note": duration_note,
+            "is_overdue": overdue_days > 0,
+            "overdue_days": max(0, overdue_days),
+        }
 
     basic_stages = []
     advance_stages = []
@@ -952,6 +1070,7 @@ def check_promotion_readiness(emp_id):
     req_kaizens = math.ceil(proposed_count * 0.5) if proposed_count > 0 else 1
     met_kaizens = (proposed_count > 0 and appvd_count >= req_kaizens)
     pct_appvd = round((appvd_count / proposed_count) * 100, 1) if proposed_count > 0 else 0.0
+    kaizen_dl = _compute_deadline_info(84, "Week 12 Target", met_kaizens, is_basic=True)
     kaizen_gap_entry = {
         "stage": None,
         "item": "Approved Shop-Floor Kaizens (50% of Proposed)",
@@ -961,7 +1080,8 @@ def check_promotion_readiness(emp_id):
         "met": met_kaizens,
         "current": False,
         "is_kaizen": True,
-        "proofs": []
+        "proofs": [],
+        **kaizen_dl,
     }
 
     # Build unified 15-stage TPS Journey table with Approved Shop-Floor Kaizens replacing removed stages 4 & 5
@@ -972,6 +1092,13 @@ def check_promotion_readiness(emp_id):
         is_next = (eff_stage + 1) == snum
         req_txt = "Training Completed" if snum == 1 else ("Certified" if snum in (8, 15) else "Completed")
         act_txt = "Completed" if is_met else ("Next Stage" if is_next else "Pending")
+        off_info = BASIC_DEADLINE_OFFSETS.get(snum)
+        dl_info = _compute_deadline_info(
+            off_info[0] if off_info else None,
+            off_info[1] if off_info else "",
+            is_met,
+            is_basic=(st['level'] == 'Basic'),
+        )
         journey_rows.append({
             "stage": snum,
             "item": f"{snum}. {st['title']}",
@@ -981,7 +1108,8 @@ def check_promotion_readiness(emp_id):
             "met": is_met,
             "current": is_next,
             "is_kaizen": False,
-            "proofs": proofs_by_stage.get(snum, [])
+            "proofs": proofs_by_stage.get(snum, []),
+            **dl_info,
         })
         if snum == 3:
             journey_rows.append(kaizen_gap_entry)
@@ -1020,6 +1148,7 @@ def check_promotion_readiness(emp_id):
         "status_color": status_color,
         "effective_stage": eff_stage,
         "stage_label": stage_label,
+        "training_completed_date": training_completed_str,
         "basic_stages": basic_stages,
         "advance_stages": advance_stages,
         "journey_rows": journey_rows,
