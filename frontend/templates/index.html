@@ -5265,11 +5265,13 @@
           const revColor = g.is_overdue
             ? 'text-[#DC2626]'
             : (g.revised_early ? 'text-[#006BB6]' : (g.met ? 'text-[#10B981]' : 'text-[#14243A]'));
-          const dlBadge = g.is_overdue
-            ? `<div class="${revColor} font-semibold text-xs">${dlText} <span class="ml-1 px-1.5 py-0.5 rounded bg-red-50 border border-red-200 text-[10px]">Overdue ${g.overdue_days}d</span></div>`
-            : (dlText === '-' || dlText === 'Pending Training' || dlText === 'Completed (No Date)'
-                ? `<span class="text-[#64748B] text-xs">${dlText}</span>`
-                : `<div class="font-semibold text-xs ${revColor}">${dlText}</div>`);
+          const dlBadge = g.delay_days > 0
+            ? `<div class="text-amber-700 font-semibold text-xs">${dlText} <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px]">Delay ${g.delay_days}d</span></div>`
+            : (g.is_overdue
+                ? `<div class="${revColor} font-semibold text-xs">${dlText} <span class="ml-1 px-1.5 py-0.5 rounded bg-red-50 border border-red-200 text-[10px]">Overdue ${g.overdue_days}d</span></div>`
+                : (dlText === '-' || dlText === 'Pending Training' || dlText === 'Completed (No Date)'
+                    ? `<span class="text-[#64748B] text-xs">${dlText}</span>`
+                    : `<div class="font-semibold text-xs ${revColor}">${dlText}</div>`));
           return `
             <tr class="ent-table-row ${rowBg}">
               <td class="py-2.5 px-3 font-semibold text-[#14243A]">${g.item}</td>

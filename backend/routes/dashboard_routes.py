@@ -1123,6 +1123,7 @@ def check_promotion_readiness(emp_id):
                 "duration_note": "",
                 "is_overdue": False,
                 "overdue_days": 0,
+                "delay_days": 0,
             }
 
         if basic_end_dt is None:
@@ -1141,6 +1142,7 @@ def check_promotion_readiness(emp_id):
                     "duration_note": "",
                     "is_overdue": False,
                     "overdue_days": 0,
+                    "delay_days": 0,
                 }
             fallback_txt = "Completed (No Date)" if eff_stage >= 1 else "Pending Training"
             return {
@@ -1155,6 +1157,7 @@ def check_promotion_readiness(emp_id):
                 "duration_note": "",
                 "is_overdue": False,
                 "overdue_days": 0,
+                "delay_days": 0,
             }
 
         o_dt = orig_dt_map[s_num]
@@ -1169,6 +1172,7 @@ def check_promotion_readiness(emp_id):
         else:
             act_disp = "Pending"
 
+        delay_days = (a_dt.date() - r_dt.date()).days if (a_dt is not None and a_dt.date() > r_dt.date()) else 0
         overdue_days = (today_dt.date() - r_dt.date()).days if (not is_met and today_dt.date() > r_dt.date()) else 0
         revised_early = r_dt.date() < o_dt.date()
         return {
@@ -1184,6 +1188,7 @@ def check_promotion_readiness(emp_id):
             "duration_note": "",
             "is_overdue": overdue_days > 0,
             "overdue_days": max(0, overdue_days),
+            "delay_days": max(0, delay_days),
         }
 
     basic_stages = []
@@ -1224,7 +1229,7 @@ def check_promotion_readiness(emp_id):
     req_kaizens = math.ceil(proposed_count * 0.5) if proposed_count > 0 else 1
     met_kaizens = (proposed_count > 0 and appvd_count >= req_kaizens)
     pct_appvd = round((appvd_count / proposed_count) * 100, 1) if proposed_count > 0 else 0.0
-    kaizen_dl = _compute_deadline_info(8, met_kaizens, is_basic=True)
+    kaizen_dl = _compute_deadline_info(None, met_kaizens, is_basic=False)
     kaizen_gap_entry = {
         "stage": None,
         "item": "Approved Shop-Floor Kaizens (50% of Proposed)",
