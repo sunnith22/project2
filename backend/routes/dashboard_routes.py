@@ -907,9 +907,23 @@ def check_promotion_readiness(emp_id):
         s = str(raw_s or '').strip()
         if not s:
             return None
-        for fmt in ('%Y-%m-%d', '%d-%m-%Y', '%d/%m/%Y', '%Y/%m/%d', '%d-%b-%Y'):
+        for fmt in (
+            '%Y-%m-%d %H:%M:%S',
+            '%Y-%m-%d %H:%M',
+            '%Y-%m-%dT%H:%M:%S',
+            '%Y-%m-%dT%H:%M',
+            '%Y-%m-%d',
+            '%d-%m-%Y %H:%M:%S',
+            '%d-%m-%Y %H:%M',
+            '%d-%m-%Y',
+            '%d/%m/%Y %H:%M:%S',
+            '%d/%m/%Y %H:%M',
+            '%d/%m/%Y',
+            '%Y/%m/%d',
+            '%d-%b-%Y',
+        ):
             try:
-                return datetime.strptime(s[:11].strip(), fmt)
+                return datetime.strptime(s[:19].strip(), fmt)
             except ValueError:
                 pass
         for fmt in ('%Y-%m-%d', '%d-%m-%Y', '%d/%m/%Y'):
@@ -996,53 +1010,178 @@ def check_promotion_readiness(emp_id):
 
     training_completed_str = basic_end_dt.strftime('%d %b %Y') if basic_end_dt else None
 
-    # Exact 12-week (84-day) TPS Basic Stage deadlines anchored from Training Completion Date (T):
-    # Display exact calculated dates only (no week labels).
-    BASIC_DEADLINE_OFFSETS = {
-        1: (0,  ""),
-        2: (9,  ""),
-        3: (70, ""),
-        4: (77, ""),
-        5: (84, ""),
-        6: (84, ""),
-        7: (84, ""),
-        8: (84, ""),
-    }
+    # Fetch certification issue date fallback for Stage 8 actual submission
+    cert_issue_dt = None
+    cert_rows = cursor.execute(
+        'SELECT issue_date FROM certifications WHERE emp_id = ? ORDER BY id DESC',
+        (emp_id,)
+    ).fetchall()
+    for cr in cert_rows:
+        cdt = _parse_dt(cr['issue_date'] if isinstance(cr, dict) else cr[0])
+        if cdt:
+            cert_issue_dt = cdt
+            break
 
-    def _compute_deadline_info(offset_days, duration_note, is_met, is_basic=True):
-        if not is_basic or offset_days is None:
+    # Resolve earliest actual submission datetime per stage from step_evidence
+    actual_dt_by_stage = {}
+    for snum_k, p_list in proofs_by_stage.items():
+        parsed_pts = []
+        for pr in p_list:
+            pdt = _parse_dt(pr.get('uploaded_at'))
+            if pdt:
+                parsed_pts.append(pdt)
+        if parsed_pts:
+            actual_dt_by_stage[snum_k] = min(parsed_pts)
+
+    if 1 not in actual_dt_by_stage and basic_end_dt is not None:
+        actual_dt_by_stage[1] = basic_end_dt
+    if 8 not in actual_dt_by_stage and cert_issue_dt is not None:
+        actual_dt_by_stage[8] = cert_issue_dt
+
+    # Dynamic & Consecutive Deadline Calculation (Basic Stages 1–8):
+    # - Stage 1 (Training): T (0d)
+    # - Stage 2 (Study Process): +9d (1 wk + 2d)
+    # - Stage 3 (Prioritise Komarigoto): +61d (3d + 2d + 1 wk + 7 wks)
+    # - Stage 4 (TPS Board Preparation): +7d (+1 wk)
+    # - Stages 5, 6, 7 together (Review & Presentation): +7d (+1 wk shared)
+    # - Stage 8 (Certification): +0d after Stages 5-7
+    # Rule for next stage base:
+    # - Early submission (actual < revised): base = actual submission datetime
+    # - On-time (actual == revised): base = revised deadline
+    # - Late submission (actual > revised): base = revised deadline (does not extend timeline)
+    # - Pending (no submission): base = revised deadline
+    STAGE_DURATION_DAYS = {1: 0, 2: 9, 3: 61, 4: 7, 5: 7, 6: 7, 7: 7, 8: 0}
+    CUMULATIVE_OFFSETS = {1: 0, 2: 9, 3: 70, 4: 77, 5: 84, 6: 84, 7: 84, 8: 84}
+
+    orig_dt_map = {}
+    rev_dt_map = {}
+    sub_status_map = {}
+
+    if basic_end_dt is not None:
+        def _status_for(act_dt, rev_dt):
+            if act_dt is None or rev_dt is None:
+                return 'Pending'
+            if act_dt < rev_dt:
+                return 'Early'
+            if act_dt.date() == rev_dt.date():
+                return 'On Time'
+            return 'Late'
+
+        def _next_base(act_dt, rev_dt):
+            if act_dt is not None and act_dt < rev_dt:
+                return act_dt
+            return rev_dt
+
+        # Stage 1
+        orig_dt_map[1] = basic_end_dt
+        rev_dt_map[1] = basic_end_dt
+        act1 = actual_dt_by_stage.get(1)
+        sub_status_map[1] = _status_for(act1, rev_dt_map[1])
+        base_next = _next_base(act1, rev_dt_map[1])
+
+        # Sequential Stages 2 -> 3 -> 4
+        for s_num in (2, 3, 4):
+            dur = STAGE_DURATION_DAYS[s_num]
+            orig_dt_map[s_num] = orig_dt_map[s_num - 1] + timedelta(days=dur)
+            rev_dt_map[s_num] = base_next + timedelta(days=dur)
+            act_s = actual_dt_by_stage.get(s_num)
+            sub_status_map[s_num] = _status_for(act_s, rev_dt_map[s_num])
+            base_next = _next_base(act_s, rev_dt_map[s_num])
+
+        # Stages 5, 6, 7 share 1 week (+7d) together after Stage 4
+        grp_orig = orig_dt_map[4] + timedelta(days=7)
+        grp_rev = base_next + timedelta(days=7)
+        for s_num in (5, 6, 7):
+            orig_dt_map[s_num] = grp_orig
+            rev_dt_map[s_num] = grp_rev
+            sub_status_map[s_num] = _status_for(actual_dt_by_stage.get(s_num), grp_rev)
+        base_after_grp = _next_base(actual_dt_by_stage.get(7), grp_rev)
+
+        # Stage 8 (Certification) & Kaizen Target follow Stages 5-7
+        orig_dt_map[8] = grp_orig
+        rev_dt_map[8] = base_after_grp
+        sub_status_map[8] = _status_for(actual_dt_by_stage.get(8), rev_dt_map[8])
+
+    def _fmt_dt_short(dt_val, include_time=False):
+        if dt_val is None:
+            return None
+        if include_time and (dt_val.hour or dt_val.minute):
+            return dt_val.strftime('%d %b %Y %H:%M')
+        return dt_val.strftime('%d %b %Y')
+
+    def _compute_deadline_info(s_num, is_met, is_basic=True):
+        if not is_basic or s_num not in CUMULATIVE_OFFSETS:
             return {
+                "original_deadline_date": None,
+                "original_deadline_display": "-",
+                "actual_submission_date": None,
+                "actual_submission_display": "-",
+                "submission_status": "",
                 "deadline_date": None,
                 "deadline_display": "-",
-                "duration_note": duration_note or "",
+                "revised_early": False,
+                "duration_note": "",
                 "is_overdue": False,
                 "overdue_days": 0,
             }
+
         if basic_end_dt is None:
             if scheduled_future_end_dt is not None:
-                est_dt = scheduled_future_end_dt + timedelta(days=offset_days)
+                est_dt = scheduled_future_end_dt + timedelta(days=CUMULATIVE_OFFSETS[s_num])
+                est_str = f"Est: {est_dt.strftime('%d %b %Y')}"
                 return {
+                    "original_deadline_date": est_dt.strftime('%Y-%m-%d'),
+                    "original_deadline_display": est_str,
+                    "actual_submission_date": None,
+                    "actual_submission_display": "Pending",
+                    "submission_status": "Pending",
                     "deadline_date": est_dt.strftime('%Y-%m-%d'),
-                    "deadline_display": f"Est: {est_dt.strftime('%d %b %Y')}",
-                    "duration_note": duration_note,
+                    "deadline_display": est_str,
+                    "revised_early": False,
+                    "duration_note": "",
                     "is_overdue": False,
                     "overdue_days": 0,
                 }
-            # Never show "Pending Training" if Stage 1 is already marked completed
             fallback_txt = "Completed (No Date)" if eff_stage >= 1 else "Pending Training"
             return {
+                "original_deadline_date": None,
+                "original_deadline_display": fallback_txt,
+                "actual_submission_date": None,
+                "actual_submission_display": "Completed" if is_met else "Pending",
+                "submission_status": "Completed" if is_met else "Pending",
                 "deadline_date": None,
                 "deadline_display": fallback_txt,
-                "duration_note": duration_note,
+                "revised_early": False,
+                "duration_note": "",
                 "is_overdue": False,
                 "overdue_days": 0,
             }
-        dl_dt = basic_end_dt + timedelta(days=offset_days)
-        overdue_days = (today_dt - dl_dt).days if (not is_met and today_dt > dl_dt) else 0
+
+        o_dt = orig_dt_map[s_num]
+        r_dt = rev_dt_map[s_num]
+        a_dt = actual_dt_by_stage.get(s_num)
+        sub_st = sub_status_map.get(s_num, 'Pending')
+        if a_dt is None and is_met:
+            act_disp = "Completed"
+            sub_st = "Completed"
+        elif a_dt is not None:
+            act_disp = _fmt_dt_short(a_dt, include_time=True)
+        else:
+            act_disp = "Pending"
+
+        overdue_days = (today_dt.date() - r_dt.date()).days if (not is_met and today_dt.date() > r_dt.date()) else 0
+        revised_early = r_dt.date() < o_dt.date()
         return {
-            "deadline_date": dl_dt.strftime('%Y-%m-%d'),
-            "deadline_display": dl_dt.strftime('%d %b %Y'),
-            "duration_note": duration_note,
+            "original_deadline_date": o_dt.strftime('%Y-%m-%d'),
+            "original_deadline_display": _fmt_dt_short(o_dt),
+            "actual_submission_date": a_dt.strftime('%Y-%m-%d %H:%M:%S') if a_dt else None,
+            "actual_submission_display": act_disp,
+            "submission_status": sub_st,
+            "deadline_date": r_dt.strftime('%Y-%m-%d'),
+            "deadline_datetime": r_dt.strftime('%Y-%m-%d %H:%M:%S'),
+            "deadline_display": _fmt_dt_short(r_dt, include_time=True),
+            "revised_early": revised_early,
+            "duration_note": "",
             "is_overdue": overdue_days > 0,
             "overdue_days": max(0, overdue_days),
         }
@@ -1085,7 +1224,7 @@ def check_promotion_readiness(emp_id):
     req_kaizens = math.ceil(proposed_count * 0.5) if proposed_count > 0 else 1
     met_kaizens = (proposed_count > 0 and appvd_count >= req_kaizens)
     pct_appvd = round((appvd_count / proposed_count) * 100, 1) if proposed_count > 0 else 0.0
-    kaizen_dl = _compute_deadline_info(84, "", met_kaizens, is_basic=True)
+    kaizen_dl = _compute_deadline_info(8, met_kaizens, is_basic=True)
     kaizen_gap_entry = {
         "stage": None,
         "item": "Approved Shop-Floor Kaizens (50% of Proposed)",
@@ -1107,13 +1246,7 @@ def check_promotion_readiness(emp_id):
         is_next = (eff_stage + 1) == snum
         req_txt = "Training Completed" if snum == 1 else ("Certified" if snum in (8, 15) else "Completed")
         act_txt = "Completed" if is_met else ("Next Stage" if is_next else "Pending")
-        off_info = BASIC_DEADLINE_OFFSETS.get(snum)
-        dl_info = _compute_deadline_info(
-            off_info[0] if off_info else None,
-            off_info[1] if off_info else "",
-            is_met,
-            is_basic=(st['level'] == 'Basic'),
-        )
+        dl_info = _compute_deadline_info(snum, is_met, is_basic=(st['level'] == 'Basic'))
         journey_rows.append({
             "stage": snum,
             "item": f"{snum}. {st['title']}",
