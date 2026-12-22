@@ -260,6 +260,24 @@ def compute_effective_tps_stage(emp, enroll_stage=0):
     return max(0, min(TPS_TOTAL_STAGES, eff))
 
 
+def _parse_batch_date(raw_s):
+    from datetime import datetime
+    s = str(raw_s or '').strip()
+    if not s:
+        return None
+    for fmt in ('%Y-%m-%d', '%d-%m-%Y', '%d/%m/%Y', '%Y/%m/%d', '%d-%b-%Y'):
+        try:
+            return datetime.strptime(s[:11].strip(), fmt).strftime('%Y-%m-%d')
+        except ValueError:
+            pass
+    for fmt in ('%Y-%m-%d', '%d-%m-%Y', '%d/%m/%Y'):
+        try:
+            return datetime.strptime(s[:10], fmt).strftime('%Y-%m-%d')
+        except ValueError:
+            pass
+    return None
+
+
 def sync_completed_training_stages(conn):
     """
     Automatically marks Stage 1 (Training) completed in employees.tps_stage & training_status=2
@@ -283,7 +301,7 @@ def sync_completed_training_stages(conn):
         for br in batches:
             b = dict(br)
             b_status = str(b.get('status') or '').strip()
-            eff_end = str(b.get('end_date') or b.get('start_date') or '').strip()[:10]
+            eff_end = _parse_batch_date(b.get('end_date') or b.get('start_date'))
             eff_end_time = str(b.get('end_time') or '17:00').strip()[:5]
             period_ended = False
             if b_status.lower() == 'completed':
@@ -344,9 +362,13 @@ def sync_completed_training_stages(conn):
                 )
                 changed = True
             if ed.get('emp_id'):
-                emp_ids_done.add(ed['emp_id'])
-            if ed.get('emp_no'):
-                emp_nos_done.add(ed['emp_no'])
+                emp_ids_done.add(int(ed['emp_id']))
+            eno = ed.get('emp_no') or ''
+            if eno:
+                emp_nos_done.add(eno)
+                if eno.isdigit():
+                    emp_nos_done.add(eno.lstrip('0') or '0')
+                    emp_nos_done.add(eno.zfill(5))
 
         if emp_ids_done:
             id_list = list(emp_ids_done)
@@ -375,7 +397,8 @@ def sync_completed_training_stages(conn):
 
         if changed:
             conn.commit()
-    except Exception:
+    except Exception as exc:
+        print(f"[TIEI STAGE SYNC ERROR] {exc}")
         try:
             conn.rollback()
         except Exception:

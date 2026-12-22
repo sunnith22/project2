@@ -919,9 +919,7 @@ def check_promotion_readiness(emp_id):
                 pass
         return None
 
-    # Effective TPS Journey Stage (1-10 Basic, 11-17 Advance) + uploaded PDF proofs
-    eff_stage = compute_effective_tps_stage(emp)
-    stage_label = get_tps_stage_label(eff_stage)
+    # Effective TPS Journey Stage (1-8 Basic, 9-15 Advance) + uploaded PDF proofs
     ev_rows = cursor.execute(
         'SELECT id, step_num, step_title, filename, file_url, file_size, uploaded_at, remarks FROM step_evidence WHERE emp_id = ? ORDER BY id DESC',
         (emp_id,)
@@ -950,27 +948,31 @@ def check_promotion_readiness(emp_id):
     today_dt = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
     basic_end_dt = None
     scheduled_future_end_dt = None
+    any_completed_batch = False
     for br in be_rows:
         cat_l = str(br.get('cat') or '').lower()
-        if 'advance' in cat_l:
-            continue
         end_dt = _parse_dt(br.get('end_date') or br.get('start_date'))
-        if not end_dt:
-            continue
         cst = str(br.get('completion_status') or '').strip().lower()
         bst = str(br.get('batch_status') or '').strip().lower()
-        is_done = (
+        batch_finished = (
             bst == 'completed'
             or cst in ('training completed', 'certified', 'completed')
-            or end_dt <= today_dt
-            or eff_stage >= 1
+            or (end_dt is not None and end_dt < today_dt)
         )
-        if is_done:
+        if batch_finished:
+            any_completed_batch = True
+        if 'advance' in cat_l or not end_dt:
+            continue
+        if batch_finished:
             if basic_end_dt is None or end_dt > basic_end_dt:
                 basic_end_dt = end_dt
         else:
             if scheduled_future_end_dt is None or end_dt > scheduled_future_end_dt:
                 scheduled_future_end_dt = end_dt
+
+    # Automatically mark Stage 1 completed if enrolled in any batch whose day has ended
+    eff_stage = compute_effective_tps_stage(emp, enroll_stage=(1 if any_completed_batch else 0))
+    stage_label = get_tps_stage_label(eff_stage)
 
     # Fallback: Stage 1 uploaded evidence timestamp if no batch date present
     if basic_end_dt is None and proofs_by_stage.get(1):
@@ -983,17 +985,16 @@ def check_promotion_readiness(emp_id):
     training_completed_str = basic_end_dt.strftime('%d %b %Y') if basic_end_dt else None
 
     # Exact 12-week (84-day) TPS Basic Stage deadlines anchored from Training Completion Date (T):
-    # Stage 1: T+0d | Stage 2: +9d (1 wk + 2d) | Stage 3: +70d (3d + 2d + 1 wk + 7 wks)
-    # Stage 4: +77d (+1 wk) | Stages 5,6,7 together: +84d (+1 wk) | Stage 8: +84d (Cert)
+    # Display exact calculated dates only (no week labels).
     BASIC_DEADLINE_OFFSETS = {
-        1: (0,  "Batch End Date"),
-        2: (9,  "1 wk + 2d"),
-        3: (70, "3d + 2d + 1 wk + 7 wks"),
-        4: (77, "+1 wk"),
-        5: (84, "1 wk (Stages 5-7)"),
-        6: (84, "1 wk (Stages 5-7)"),
-        7: (84, "1 wk (Stages 5-7)"),
-        8: (84, "Week 12 Target"),
+        1: (0,  ""),
+        2: (9,  ""),
+        3: (70, ""),
+        4: (77, ""),
+        5: (84, ""),
+        6: (84, ""),
+        7: (84, ""),
+        8: (84, ""),
     }
 
     def _compute_deadline_info(offset_days, duration_note, is_met, is_basic=True):
@@ -1070,7 +1071,7 @@ def check_promotion_readiness(emp_id):
     req_kaizens = math.ceil(proposed_count * 0.5) if proposed_count > 0 else 1
     met_kaizens = (proposed_count > 0 and appvd_count >= req_kaizens)
     pct_appvd = round((appvd_count / proposed_count) * 100, 1) if proposed_count > 0 else 0.0
-    kaizen_dl = _compute_deadline_info(84, "Week 12 Target", met_kaizens, is_basic=True)
+    kaizen_dl = _compute_deadline_info(84, "", met_kaizens, is_basic=True)
     kaizen_gap_entry = {
         "stage": None,
         "item": "Approved Shop-Floor Kaizens (50% of Proposed)",

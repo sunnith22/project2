@@ -29,7 +29,8 @@ from core import (
     is_emp_basic_certified, is_emp_advance_certified,
     PLANT_MAP_ZONES, map_working_area_to_zone,
     DEPT_GROUPS, map_working_area_to_dept_group,
-    get_subordinate_emp_nos, KVP_MASTER, HIERARCHY_CONFIG
+    get_subordinate_emp_nos, KVP_MASTER, HIERARCHY_CONFIG,
+    sync_completed_training_stages
 )
 
 batches_kaizen_bp = Blueprint('batches_kaizen_bp', __name__)
@@ -384,6 +385,7 @@ def manage_training_batches():
 
         _sync_batch_counts(cursor, batch_id, raw_code)
         conn.commit()
+        sync_completed_training_stages(conn)
         batch_dict = dict(created_batch)
         send_mails_flag = bool(data.get('send_mails', False))
         mail_result = None
@@ -403,6 +405,7 @@ def manage_training_batches():
         })
 
     # GET batches list
+    sync_completed_training_stages(conn)
     viewer_emp_no = request.args.get('viewer_emp_no')
     rows = cursor.execute('SELECT * FROM training_batches ORDER BY start_date DESC, id DESC').fetchall()
     batches = []
