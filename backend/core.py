@@ -116,26 +116,47 @@ def map_working_area_to_dept_group(working_area):
 
 
 # Helper: Find all recursive subordinates for an employee in the plant hierarchy
+def _emp_no_variants(emp_no):
+    s = str(emp_no or '').strip().upper()
+    if not s:
+        return set()
+    out = {s}
+    if s.isdigit():
+        out.add(s.lstrip('0') or '0')
+        out.add(s.zfill(5))
+    return out
+
+
 def get_subordinate_emp_nos(cursor, supervisor_emp_no):
     subordinates = []
-    current_layer = [supervisor_emp_no]
-    visited = {supervisor_emp_no}
+    seed = str(supervisor_emp_no or '').strip()
+    if not seed:
+        return subordinates
+    current_layer = sorted(_emp_no_variants(seed))
+    visited_vars = set(current_layer)
+    seen_real = set(_emp_no_variants(seed))
     while current_layer:
         placeholders = ','.join(['?'] * len(current_layer))
         rows = cursor.execute(
-            f"SELECT emp_no FROM employees WHERE reports_to_emp_no IN ({placeholders})",
+            f"SELECT emp_no FROM employees WHERE UPPER(COALESCE(reports_to_emp_no, '')) IN ({placeholders})",
             current_layer
         ).fetchall()
-        next_layer = []
+        next_layer_set = set()
         for r in rows:
             val = r['emp_no'] if isinstance(r, dict) else r[0]
-            if val and val not in visited:
-                visited.add(val)
+            if not val:
+                continue
+            val_vars = _emp_no_variants(val)
+            if not (val_vars & seen_real):
+                seen_real |= val_vars
                 subordinates.append(val)
-                next_layer.append(val)
-        if not next_layer:
+                for vv in val_vars:
+                    if vv not in visited_vars:
+                        visited_vars.add(vv)
+                        next_layer_set.add(vv)
+        if not next_layer_set:
             break
-        current_layer = next_layer
+        current_layer = sorted(next_layer_set)
     return subordinates
 
 # 21 Kaizen Viewpoints Master Data

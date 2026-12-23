@@ -1013,6 +1013,7 @@ def get_proposals_kaizen_analytics():
     is_admin = False
     viewer_dept = ''
     viewer_dept_code = ''
+    allowed_emp_vars = set()
     if emp_no_arg:
         user_row = cursor.execute(
             'SELECT emp_no, hierarchy_role, working_area, dept_code FROM employees WHERE UPPER(emp_no) = ?',
@@ -1023,8 +1024,20 @@ def get_proposals_kaizen_analytics():
             is_admin = is_tps_admin_user(u.get('hierarchy_role'), u.get('emp_no'))
             viewer_dept = (u.get('working_area') or '').strip()
             viewer_dept_code = (u.get('dept_code') or '').strip()
+            if not is_admin:
+                scoped_nos = [u.get('emp_no') or emp_no_arg] + get_subordinate_emp_nos(cursor, u.get('emp_no') or emp_no_arg)
+                for sn in scoped_nos:
+                    s_up = str(sn or '').strip().upper()
+                    if not s_up:
+                        continue
+                    allowed_emp_vars.add(s_up)
+                    if s_up.isdigit():
+                        allowed_emp_vars.add(s_up.lstrip('0') or '0')
+                        allowed_emp_vars.add(s_up.zfill(5))
         else:
             is_admin = is_tps_admin_user(None, emp_no_arg)
+            if not is_admin:
+                allowed_emp_vars.add(emp_no_arg.upper())
 
     all_rows = [dict(r) for r in cursor.execute('SELECT * FROM kaizen_requests').fetchall()]
     emp_rows = [dict(r) for r in cursor.execute('SELECT id, emp_no, name, hierarchy_role, reports_to_emp_no, boss_name, working_area FROM employees').fetchall()]
@@ -1057,10 +1070,13 @@ def get_proposals_kaizen_analytics():
     else:
         vd_up = viewer_dept.upper()
         vc_up = viewer_dept_code.upper()
+        # Match by department name/code when populated, OR by viewer + subordinate emp_nos (handles generic 'PRODUCTION' dept)
+        ignore_generic = vd_up in ('', 'PRODUCTION', 'GD', 'TNGA', 'PLANT', 'ALL')
         dept_scoped = [
             r for r in all_rows
-            if (vd_up and (r.get('department_name') or r.get('line') or '').strip().upper() == vd_up)
+            if (not ignore_generic and vd_up and (r.get('department_name') or r.get('line') or '').strip().upper() == vd_up)
             or (vc_up and (r.get('department_no') or '').strip().upper() == vc_up)
+            or (allowed_emp_vars and str(r.get('emp_no') or '').strip().upper() in allowed_emp_vars)
         ]
 
     def _month_sort_key(label):

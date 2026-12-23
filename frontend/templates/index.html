@@ -312,11 +312,11 @@
           <span class="sidebar-label truncate">Attendance</span>
         </button>
 
-        <button type="button" onclick="showTab('nominations')" id="tab-btn-nominations" title="Proposals" class="tab-btn sidebar-nav-btn w-full flex items-center space-x-3 px-3 py-2 text-left">
+        <button type="button" onclick="showTab('nominations')" id="tab-btn-nominations" title="Kaizen Stacks" class="tab-btn sidebar-nav-btn w-full flex items-center space-x-3 px-3 py-2 text-left">
           <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h6"/>
           </svg>
-          <span class="sidebar-label truncate">Proposals</span>
+          <span class="sidebar-label truncate">Kaizen Stacks</span>
         </button>
 
         <button type="button" onclick="showTab('batches')" id="tab-btn-batches" title="Training Batches" class="tab-btn sidebar-nav-btn w-full flex items-center space-x-3 px-3 py-2 text-left">
@@ -396,15 +396,21 @@
     <div id="main-workspace-wrap" class="flex-1 flex flex-col min-w-0">
 
       <!-- COMPACT TOP HEADER (#123D65) -->
-      <header class="bg-[#123D65] text-white sticky top-0 z-30 border-b border-white/10 shadow-xs">
-        <div class="px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <header class="bg-gradient-to-r from-[#092746] via-[#123D65] to-[#0D4F82] text-white sticky top-0 z-30 border-b-2 border-[#009D91] shadow-md">
+        <div class="px-4 sm:px-6 h-[72px] flex items-center justify-between gap-3">
           
-          <!-- Title & Division Pill -->
-          <div class="flex items-center space-x-3 min-w-0">
-            <button type="button" onclick="openMobileSidebar()" class="lg:hidden w-8 h-8 rounded-lg flex items-center justify-center bg-white/10 hover:bg-white/20 text-white shrink-0">
+          <!-- Branded Portal Masthead -->
+          <div class="flex items-center space-x-3.5 min-w-0">
+            <button type="button" onclick="openMobileSidebar()" class="lg:hidden w-9 h-9 rounded-lg flex items-center justify-center bg-white/10 hover:bg-white/20 text-white shrink-0">
               <i class="fa-solid fa-bars"></i>
             </button>
-            <h1 class="text-xl sm:text-3xl font-extrabold tracking-wide uppercase truncate leading-tight">TPS COMPETENCY PORTAL</h1>
+            <div class="hidden sm:flex w-10 h-10 rounded-xl bg-white/10 border border-white/20 items-center justify-center shrink-0 shadow-inner">
+              <i class="fa-solid fa-award text-lg text-[#F58220]"></i>
+            </div>
+            <div class="min-w-0 leading-none">
+              <div class="text-[10px] sm:text-[11px] font-bold tracking-[0.22em] text-[#7DD3FC] uppercase mb-1 truncate">Toyota Industries Engine India</div>
+              <h1 class="text-lg sm:text-2xl font-black tracking-[0.06em] uppercase truncate text-white drop-shadow-sm">TPS <span class="text-[#38BDF8]">Competency</span> Portal</h1>
+            </div>
           </div>
 
           <!-- User Profile & Sign Out -->
@@ -547,27 +553,27 @@
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
 
                   <!-- Card 1: AE Certification Donut -->
-                  <div class="ent-card p-4 sm:p-5 flex flex-col justify-between">
-                    <div class="flex items-center space-x-2 mb-3">
-                      <span class="w-1 h-4 rounded-full bg-[#006BB6]"></span>
-                      <h3 class="ent-card-title">AE Certification</h3>
+                  <div class="ent-card p-5 sm:p-6 flex flex-col justify-between">
+                    <div class="flex items-center space-x-2 mb-4">
+                      <span class="w-1.5 h-5 rounded-full bg-[#006BB6]"></span>
+                      <h3 class="ent-card-title text-base">AE Certification</h3>
                     </div>
-                    <div class="flex items-center gap-6 my-auto">
-                      <div class="w-32 h-32 relative shrink-0">
+                    <div class="flex flex-col sm:flex-row items-center justify-center gap-8 py-2 my-auto">
+                      <div class="w-44 h-44 sm:w-48 sm:h-48 relative shrink-0">
                         <canvas id="chart-basic-ae"></canvas>
                       </div>
-                      <div class="text-xs space-y-2 min-w-0">
+                      <div class="text-sm space-y-3 min-w-[160px]">
                         <div>
-                          <div id="lbl-basic-ae-ratio" class="font-bold text-[#14243A] text-sm">0 of 0</div>
-                          <div class="text-[#64748B]">Associate Engineers Certified</div>
+                          <div id="lbl-basic-ae-ratio" class="font-bold text-[#14243A] text-lg">0 of 0</div>
+                          <div class="text-xs text-[#64748B]">Associate Engineers Certified</div>
                         </div>
-                        <div class="space-y-1">
+                        <div class="space-y-1.5 text-[13px]">
                           <div class="flex items-center justify-between gap-6">
-                            <span class="flex items-center gap-1.5 text-[#64748B]"><span class="w-2.5 h-2.5 rounded-sm bg-[#006BB6]"></span>Certified</span>
+                            <span class="flex items-center gap-2 text-[#64748B]"><span class="w-3 h-3 rounded-sm bg-[#006BB6]"></span>Certified</span>
                             <span id="lbl-basic-ae-cert" class="font-bold text-[#14243A]">0</span>
                           </div>
                           <div class="flex items-center justify-between gap-6">
-                            <span class="flex items-center gap-1.5 text-[#64748B]"><span class="w-2.5 h-2.5 rounded-sm bg-[#CBD5E1]"></span>Pending</span>
+                            <span class="flex items-center gap-2 text-[#64748B]"><span class="w-3 h-3 rounded-sm bg-[#CBD5E1]"></span>Pending</span>
                             <span id="lbl-basic-ae-pend" class="font-bold text-[#14243A]">0</span>
                           </div>
                         </div>
@@ -576,27 +582,27 @@
                   </div>
 
                   <!-- Card 2: TL Certification Donut -->
-                  <div class="ent-card p-4 sm:p-5 flex flex-col justify-between">
-                    <div class="flex items-center space-x-2 mb-3">
-                      <span class="w-1 h-4 rounded-full bg-[#009D91]"></span>
-                      <h3 class="ent-card-title">TL Certification</h3>
+                  <div class="ent-card p-5 sm:p-6 flex flex-col justify-between">
+                    <div class="flex items-center space-x-2 mb-4">
+                      <span class="w-1.5 h-5 rounded-full bg-[#009D91]"></span>
+                      <h3 class="ent-card-title text-base">TL Certification</h3>
                     </div>
-                    <div class="flex items-center gap-6 my-auto">
-                      <div class="w-32 h-32 relative shrink-0">
+                    <div class="flex flex-col sm:flex-row items-center justify-center gap-8 py-2 my-auto">
+                      <div class="w-44 h-44 sm:w-48 sm:h-48 relative shrink-0">
                         <canvas id="chart-basic-tl"></canvas>
                       </div>
-                      <div class="text-xs space-y-2 min-w-0">
+                      <div class="text-sm space-y-3 min-w-[160px]">
                         <div>
-                          <div id="lbl-basic-tl-ratio" class="font-bold text-[#14243A] text-sm">0 of 0</div>
-                          <div class="text-[#64748B]">Team Leaders Certified</div>
+                          <div id="lbl-basic-tl-ratio" class="font-bold text-[#14243A] text-lg">0 of 0</div>
+                          <div class="text-xs text-[#64748B]">Team Leaders Certified</div>
                         </div>
-                        <div class="space-y-1">
+                        <div class="space-y-1.5 text-[13px]">
                           <div class="flex items-center justify-between gap-6">
-                            <span class="flex items-center gap-1.5 text-[#64748B]"><span class="w-2.5 h-2.5 rounded-sm bg-[#009D91]"></span>Certified</span>
+                            <span class="flex items-center gap-2 text-[#64748B]"><span class="w-3 h-3 rounded-sm bg-[#009D91]"></span>Certified</span>
                             <span id="lbl-basic-tl-cert" class="font-bold text-[#14243A]">0</span>
                           </div>
                           <div class="flex items-center justify-between gap-6">
-                            <span class="flex items-center gap-1.5 text-[#64748B]"><span class="w-2.5 h-2.5 rounded-sm bg-[#CBD5E1]"></span>Pending</span>
+                            <span class="flex items-center gap-2 text-[#64748B]"><span class="w-3 h-3 rounded-sm bg-[#CBD5E1]"></span>Pending</span>
                             <span id="lbl-basic-tl-pend" class="font-bold text-[#14243A]">0</span>
                           </div>
                         </div>
@@ -610,23 +616,23 @@
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
 
                   <!-- Card 3: Competency by Department (TPS Basics) -->
-                  <div class="ent-card p-4 sm:p-5 flex flex-col">
-                    <div class="flex items-center space-x-2 mb-2">
-                      <span class="w-1 h-4 rounded-full bg-[#006BB6]"></span>
-                      <h3 class="ent-card-title">Competency by Department</h3>
+                  <div class="ent-card p-5 sm:p-6 flex flex-col">
+                    <div class="flex items-center space-x-2 mb-3">
+                      <span class="w-1.5 h-5 rounded-full bg-[#006BB6]"></span>
+                      <h3 class="ent-card-title text-base">Competency by Department</h3>
                     </div>
-                    <div class="h-52 relative flex-1">
+                    <div class="h-72 sm:h-80 relative flex-1">
                       <canvas id="chart-basic-dept"></canvas>
                     </div>
                   </div>
 
                   <!-- Card 4: Certified Associates by Month (TPS Basics) -->
-                  <div class="ent-card p-4 sm:p-5 flex flex-col">
-                    <div class="flex items-center space-x-2 mb-2">
-                      <span class="w-1 h-4 rounded-full bg-[#006BB6]"></span>
-                      <h3 class="ent-card-title">Certified Associates by Month</h3>
+                  <div class="ent-card p-5 sm:p-6 flex flex-col">
+                    <div class="flex items-center space-x-2 mb-3">
+                      <span class="w-1.5 h-5 rounded-full bg-[#006BB6]"></span>
+                      <h3 class="ent-card-title text-base">Certified Associates by Month</h3>
                     </div>
-                    <div class="h-52 relative flex-1">
+                    <div class="h-72 sm:h-80 relative flex-1">
                       <canvas id="chart-basic-month"></canvas>
                     </div>
                   </div>
@@ -670,21 +676,21 @@
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                   
                   <!-- GL Certification Donut -->
-                  <div class="ent-card p-4 sm:p-5 flex flex-col justify-between">
+                  <div class="ent-card p-5 sm:p-6 flex flex-col justify-between">
                     <div class="flex items-center space-x-2 mb-3">
-                      <span class="w-1 h-4 rounded-full bg-[#006BB6]"></span>
-                      <h3 class="ent-card-title">GL Certification</h3>
+                      <span class="w-1.5 h-5 rounded-full bg-[#006BB6]"></span>
+                      <h3 class="ent-card-title text-base">GL Certification</h3>
                     </div>
-                    <div class="flex items-center gap-4 my-auto">
-                      <div class="w-28 h-28 relative shrink-0">
+                    <div class="flex items-center justify-center gap-5 py-1 my-auto">
+                      <div class="w-36 h-36 sm:w-40 sm:h-40 relative shrink-0">
                         <canvas id="chart-adv-gl"></canvas>
                       </div>
-                      <div class="text-xs space-y-2 min-w-0">
+                      <div class="text-xs space-y-2.5 min-w-0">
                         <div>
-                          <div id="lbl-adv-gl-ratio" class="font-bold text-[#14243A] text-sm">0 of 0</div>
+                          <div id="lbl-adv-gl-ratio" class="font-bold text-[#14243A] text-base">0 of 0</div>
                           <div class="text-[#64748B]">Group Leaders Certified</div>
                         </div>
-                        <div class="space-y-1">
+                        <div class="space-y-1 text-[13px]">
                           <div class="flex items-center justify-between gap-3">
                             <span class="flex items-center gap-1.5 text-[#64748B]"><span class="w-2.5 h-2.5 rounded-sm bg-[#006BB6]"></span>Certified</span>
                             <span id="lbl-adv-gl-cert" class="font-bold text-[#14243A]">0</span>
@@ -699,21 +705,21 @@
                   </div>
 
                   <!-- AM Certification Donut -->
-                  <div class="ent-card p-4 sm:p-5 flex flex-col justify-between">
+                  <div class="ent-card p-5 sm:p-6 flex flex-col justify-between">
                     <div class="flex items-center space-x-2 mb-3">
-                      <span class="w-1 h-4 rounded-full bg-[#009D91]"></span>
-                      <h3 class="ent-card-title">AM Certification</h3>
+                      <span class="w-1.5 h-5 rounded-full bg-[#009D91]"></span>
+                      <h3 class="ent-card-title text-base">AM Certification</h3>
                     </div>
-                    <div class="flex items-center gap-4 my-auto">
-                      <div class="w-28 h-28 relative shrink-0">
+                    <div class="flex items-center justify-center gap-5 py-1 my-auto">
+                      <div class="w-36 h-36 sm:w-40 sm:h-40 relative shrink-0">
                         <canvas id="chart-adv-am"></canvas>
                       </div>
-                      <div class="text-xs space-y-2 min-w-0">
+                      <div class="text-xs space-y-2.5 min-w-0">
                         <div>
-                          <div id="lbl-adv-am-ratio" class="font-bold text-[#14243A] text-sm">0 of 0</div>
+                          <div id="lbl-adv-am-ratio" class="font-bold text-[#14243A] text-base">0 of 0</div>
                           <div class="text-[#64748B]">Asst. Managers Certified</div>
                         </div>
-                        <div class="space-y-1">
+                        <div class="space-y-1 text-[13px]">
                           <div class="flex items-center justify-between gap-3">
                             <span class="flex items-center gap-1.5 text-[#64748B]"><span class="w-2.5 h-2.5 rounded-sm bg-[#009D91]"></span>Certified</span>
                             <span id="lbl-adv-am-cert" class="font-bold text-[#14243A]">0</span>
@@ -728,21 +734,21 @@
                   </div>
 
                   <!-- DM Certification Donut -->
-                  <div class="ent-card p-4 sm:p-5 flex flex-col justify-between">
+                  <div class="ent-card p-5 sm:p-6 flex flex-col justify-between">
                     <div class="flex items-center space-x-2 mb-3">
-                      <span class="w-1 h-4 rounded-full bg-[#F58220]"></span>
-                      <h3 class="ent-card-title">DM Certification</h3>
+                      <span class="w-1.5 h-5 rounded-full bg-[#F58220]"></span>
+                      <h3 class="ent-card-title text-base">DM Certification</h3>
                     </div>
-                    <div class="flex items-center gap-4 my-auto">
-                      <div class="w-28 h-28 relative shrink-0">
+                    <div class="flex items-center justify-center gap-5 py-1 my-auto">
+                      <div class="w-36 h-36 sm:w-40 sm:h-40 relative shrink-0">
                         <canvas id="chart-adv-dm"></canvas>
                       </div>
-                      <div class="text-xs space-y-2 min-w-0">
+                      <div class="text-xs space-y-2.5 min-w-0">
                         <div>
-                          <div id="lbl-adv-dm-ratio" class="font-bold text-[#14243A] text-sm">0 of 0</div>
+                          <div id="lbl-adv-dm-ratio" class="font-bold text-[#14243A] text-base">0 of 0</div>
                           <div class="text-[#64748B]">Deputy Managers Certified</div>
                         </div>
-                        <div class="space-y-1">
+                        <div class="space-y-1 text-[13px]">
                           <div class="flex items-center justify-between gap-3">
                             <span class="flex items-center gap-1.5 text-[#64748B]"><span class="w-2.5 h-2.5 rounded-sm bg-[#F58220]"></span>Certified</span>
                             <span id="lbl-adv-dm-cert" class="font-bold text-[#14243A]">0</span>
@@ -759,22 +765,22 @@
 
                 <!-- Second Row: Department Bar & Monthly Column (TPS Advance) -->
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                  <div class="ent-card p-4 sm:p-5 flex flex-col">
+                  <div class="ent-card p-5 sm:p-6 flex flex-col">
                     <div class="flex items-center space-x-2 mb-3">
-                      <span class="w-1 h-4 rounded-full bg-[#F58220]"></span>
-                      <h3 class="ent-card-title">Competency by Department</h3>
+                      <span class="w-1.5 h-5 rounded-full bg-[#F58220]"></span>
+                      <h3 class="ent-card-title text-base">Competency by Department</h3>
                     </div>
-                    <div class="h-52 relative">
+                    <div class="h-72 sm:h-80 relative">
                       <canvas id="chart-adv-dept"></canvas>
                     </div>
                   </div>
 
-                  <div class="ent-card p-4 sm:p-5 flex flex-col">
+                  <div class="ent-card p-5 sm:p-6 flex flex-col">
                     <div class="flex items-center space-x-2 mb-3">
-                      <span class="w-1 h-4 rounded-full bg-[#F58220]"></span>
-                      <h3 class="ent-card-title">Certified Associates by Month</h3>
+                      <span class="w-1.5 h-5 rounded-full bg-[#F58220]"></span>
+                      <h3 class="ent-card-title text-base">Certified Associates by Month</h3>
                     </div>
-                    <div class="h-52 relative">
+                    <div class="h-72 sm:h-80 relative">
                       <canvas id="chart-adv-month"></canvas>
                     </div>
                   </div>
@@ -1316,7 +1322,7 @@
           <div class="flex items-center space-x-2.5">
             <span class="w-1 h-6 rounded-full bg-[#F58220]"></span>
             <div>
-              <h2 class="ent-page-title">Proposals &amp; Kaizens</h2>
+              <h2 class="ent-page-title">Kaizen Stacks</h2>
               <p class="text-[13px] text-[#64748B]">Department Kaizen analytics, scores &amp; full synced records</p>
             </div>
           </div>
@@ -1558,22 +1564,23 @@
 
         <!-- MODE 1: STEP-BY-STEP EXCEL SHEET ENTRY -->
         <div id="pb-view-entry" class="space-y-4">
-          <div class="ent-card p-2 flex gap-1.5 overflow-x-auto whitespace-nowrap custom-scrollbar">
-            <button type="button" onclick="setPbSheet(1)" id="pb-sheet-tab-1" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#006BB6] bg-[#006BB6] text-white">Sheet 2: Training &amp; Summary (1, 2, 3)</button>
-            <button type="button" onclick="setPbSheet(2)" id="pb-sheet-tab-2" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white text-[#14243A]">Sheet 3: 3.1 Komarigoto</button>
-            <button type="button" onclick="setPbSheet(3)" id="pb-sheet-tab-3" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white text-[#14243A]">Sheet 4: 3.2 &amp; 3.3 Countermeasures + 21 KVP</button>
-            <button type="button" onclick="setPbSheet(4)" id="pb-sheet-tab-4" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white text-[#14243A]">Sheet 5: 3.4 &amp; 3.5 Impact &amp; Plan</button>
-            <button type="button" onclick="setPbSheet(5)" id="pb-sheet-tab-5" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white text-[#14243A]">Sheet 6: 3.6 &amp; 7 Own Outlook</button>
-            <button type="button" onclick="setPbSheet(6)" id="pb-sheet-tab-6" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white text-[#14243A]">Sheet 7: 3.7&ndash;3.9 &amp; 5 Evaluation</button>
+          <div class="ent-card px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <span id="pb-step-badge" class="px-2.5 py-0.5 rounded-full bg-[#006BB6] text-white text-xs font-bold">Step 1 of 6</span>
+              <span id="pb-step-label" class="text-xs sm:text-sm font-semibold text-[#14243A]">Training Details, Classroom Summary &amp; Action Learning Flow</span>
+            </div>
+            <div class="w-full sm:w-48 h-2 bg-[#E2E8F0] rounded-full overflow-hidden">
+              <div id="pb-step-progress" class="h-full bg-[#009D91] transition-all duration-300" style="width:16.7%;"></div>
+            </div>
           </div>
 
           <!-- Sheet 2: 1, 2, 3 -->
           <div id="pb-sheet-pane-1" class="ent-card p-4 sm:p-5 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-2">
               <h3 class="ent-card-title">1. Training Details, 2. Classroom Learning Summary &amp; 3. Action Learning Flow</h3>
-              <span class="text-xs text-[#64748B]">Auto-filled from batch record + editable takeaways</span>
+              <span class="text-xs text-[#64748B]">Auto-filled from batch record + visual Action Learning Flow</span>
             </div>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
               <div class="border border-[#E2E8F0] rounded-lg p-3.5 bg-[#F8FAFC] space-y-2.5">
                 <div class="font-bold text-[#006BB6]">1. Training Details :-</div>
                 <label class="block">
@@ -1597,9 +1604,9 @@
                   <input id="pb-in-revision" oninput="pbSyncFields()" type="text" class="mt-1 w-full bg-white rounded-lg border border-[#CBD5E1] px-2.5 py-1.5 text-xs">
                 </label>
               </div>
-              <div class="border border-[#E2E8F0] rounded-lg p-3.5 bg-[#F8FAFC] space-y-2.5">
+              <div class="border border-[#E2E8F0] rounded-lg p-3.5 bg-[#F8FAFC] space-y-2">
                 <div class="font-bold text-[#006BB6]">3. Action Learning Flow :-</div>
-                <textarea id="pb-in-flow" oninput="pbSyncFields()" rows="7" placeholder="Steps of your 12-week Action Learning execution..." class="w-full bg-white rounded-lg border border-[#CBD5E1] px-2.5 py-1.5 text-xs"></textarea>
+                <div id="pb-sheet1-flow-diagram" class="bg-white rounded-lg border border-[#CBD5E1] p-2"></div>
               </div>
             </div>
           </div>
@@ -1787,11 +1794,11 @@
           <!-- Sheet Navigation & Generate Footer -->
           <div class="ent-card p-3 flex flex-wrap items-center justify-between gap-2 no-print">
             <div class="flex gap-2">
-              <button type="button" onclick="pbPrevSheet()" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white hover:bg-[#F4F7FA]">&larr; Previous Sheet</button>
-              <button type="button" onclick="pbNextSheet()" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white hover:bg-[#F4F7FA]">Next Sheet &rarr;</button>
+              <button type="button" id="pb-btn-prev-sheet" onclick="pbPrevSheet()" class="px-3.5 py-2 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white hover:bg-[#F4F7FA]">&larr; Previous Sheet</button>
+              <button type="button" id="pb-btn-next-sheet" onclick="pbNextSheet()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-[#006BB6] hover:bg-[#0878CD] text-white">Next Sheet &rarr;</button>
             </div>
             <div class="flex flex-wrap gap-2">
-              <button type="button" onclick="switchPbMode('board')" class="px-4 py-2 rounded-lg text-xs font-bold bg-[#006BB6] hover:bg-[#0878CD] text-white">
+              <button type="button" onclick="switchPbMode('board')" class="px-4 py-2 rounded-lg text-xs font-bold bg-[#009D91] hover:opacity-90 text-white">
                 Generate Presentation Board &rarr;
               </button>
               <button type="button" onclick="switchPbMode('deck')" class="px-4 py-2 rounded-lg text-xs font-bold bg-[#123D65] hover:bg-[#092746] text-white">
@@ -1835,6 +1842,42 @@
           </div>
           <div id="pb-slide-pills" class="flex gap-1.5 overflow-x-auto whitespace-nowrap pb-1 no-print"></div>
           <div id="pb-slide-stage" class="bg-white border-2 border-[#14243A] rounded-[10px] p-5 sm:p-6 min-h-[400px] flex flex-col justify-between shadow-sm"></div>
+        </div>
+
+        <!-- ALWAYS VISIBLE BELOW: PROBLEM LOG & VISUAL INSIGHTS -->
+        <div class="ent-card p-4 sm:p-5 space-y-4 no-print">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-3">
+            <div class="flex items-center space-x-2">
+              <span class="w-1.5 h-5 rounded-full bg-[#F58220]"></span>
+              <div>
+                <h3 class="ent-card-title text-base">Problem Log &amp; Visual Insights</h3>
+                <p class="text-xs text-[#64748B]">Track worksite Komarigoto status linked to Kaizen Control Numbers</p>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <span class="px-2.5 py-1 rounded-full bg-[#EBF3FB] text-[#006BB6] font-semibold">Total: <b id="komarigoto-viz-total">0</b></span>
+              <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-semibold">Feasible: <b id="komarigoto-viz-feasible">0</b></span>
+              <span class="px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 font-semibold">Impact: <b id="komarigoto-viz-impact">₹0</b></span>
+              <button type="button" onclick="openAddKomarigotoModal()" class="bg-[#123D65] hover:bg-[#092746] text-white px-3.5 py-2 rounded-lg text-xs font-semibold transition flex items-center space-x-1.5">
+                <i class="fa-solid fa-plus"></i><span>Log Problem</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div class="border border-[#E2E8F0] rounded-lg p-4 bg-[#F8FAFC]">
+              <div class="text-xs font-semibold text-[#14243A] mb-2">Problems by Status</div>
+              <div class="h-56"><canvas id="komarigotoStatusChart"></canvas></div>
+            </div>
+            <div class="border border-[#E2E8F0] rounded-lg p-4 bg-[#F8FAFC]">
+              <div class="text-xs font-semibold text-[#14243A] mb-2">Problems by Category / Impact</div>
+              <div class="h-56"><canvas id="komarigotoCategoryChart"></canvas></div>
+            </div>
+          </div>
+
+          <div id="komarigoto-visual-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div class="col-span-full p-6 text-center text-xs text-[#64748B] border border-dashed border-[#CBD5E1] rounded-lg">No problems logged yet. Use "+ Log Problem" above to visualize shop-floor challenges.</div>
+          </div>
         </div>
       </div>
 
@@ -2092,6 +2135,68 @@
           <button type="button" id="btn-submit-schedule-batch-mail" onclick="submitScheduleBatch(event, true)" class="px-5 py-2 rounded-lg bg-[#006BB6] hover:bg-[#0878CD] text-white font-semibold text-sm transition flex items-center space-x-2" title="Create batch and email training schedule dates to enrolled trainees">
             <i class="fa-solid fa-paper-plane"></i><span>Send Mails</span>
           </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD KOMARIGOTO (LOG PROBLEM) -->
+  <div id="add-komarigoto-modal" class="fixed inset-0 bg-slate-900/45 hidden z-50 flex items-center justify-center p-3 sm:p-4">
+    <div class="ent-card max-w-lg w-full p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto custom-scrollbar shadow-xl">
+      <div class="flex justify-between items-center border-b border-[#E2E8F0] pb-2.5">
+        <h3 class="text-lg font-semibold text-[#14243A]">Log Worksite Komarigoto</h3>
+        <button type="button" onclick="closeAddKomarigotoModal()" class="text-[#64748B] hover:text-[#14243A]"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form id="komarigoto-form" onsubmit="submitKomarigoto(event)" class="space-y-3 text-[13px]">
+        <div>
+          <label class="block font-semibold text-[#14243A] mb-1">Associate</label>
+          <select id="modal-komarigoto-emp" class="w-full bg-white border border-[#CBD5E1] rounded-lg p-2"></select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-[#14243A] mb-1">Machine / Station</label>
+            <input type="text" id="modal-komarigoto-machine" placeholder="e.g. OP-100" required class="w-full bg-white border border-[#CBD5E1] rounded-lg p-2">
+          </div>
+          <div>
+            <label class="block font-semibold text-[#14243A] mb-1">Estimated Savings (₹)</label>
+            <input type="number" id="modal-komarigoto-savings" placeholder="0" class="w-full bg-white border border-[#CBD5E1] rounded-lg p-2">
+          </div>
+        </div>
+        <div>
+          <label class="block font-semibold text-[#14243A] mb-1">Problem Description</label>
+          <textarea id="modal-komarigoto-problem" rows="2" required class="w-full bg-white border border-[#CBD5E1] rounded-lg p-2"></textarea>
+        </div>
+        <div>
+          <label class="block font-semibold text-[#14243A] mb-1">21 Kaizen Viewpoint</label>
+          <select id="modal-komarigoto-kvp" class="w-full bg-white border border-[#CBD5E1] rounded-lg p-2">
+            <option value="8">#8 - Double Job / Over inspection (Muda)</option>
+            <option value="1">#1 - Average cycle time more than Takt time (Muri)</option>
+            <option value="3">#3 - Poor ergonomics (Muri)</option>
+            <option value="12">#12 - Many times of returning (Muda)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-semibold text-[#14243A] mb-1">Countermeasure Implemented</label>
+          <textarea id="modal-komarigoto-countermeasure" rows="2" required class="w-full bg-white border border-[#CBD5E1] rounded-lg p-2"></textarea>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-[#14243A] mb-1">Status</label>
+            <select id="modal-komarigoto-status" onchange="toggleModalKomarigotoCtrl()" class="w-full bg-white border border-[#CBD5E1] rounded-lg p-2">
+              <option value="Not Started">Not Started</option>
+              <option value="UnderProgress">UnderProgress</option>
+              <option value="Completed">Completed</option>
+            </select>
+          </div>
+          <div id="modal-komarigoto-ctrl-wrap" class="hidden">
+            <label class="block font-semibold text-[#14243A] mb-1">Kaizen Control Number <span class="text-[#DC2626]">*</span></label>
+            <input type="text" id="modal-komarigoto-ctrl" placeholder="e.g. SUG-2026-001" class="w-full bg-white border border-[#CBD5E1] rounded-lg p-2 font-mono uppercase">
+          </div>
+        </div>
+        <div id="modal-komarigoto-error" class="hidden p-2.5 rounded-lg bg-red-50 border border-red-200 text-[#DC2626] text-xs font-medium"></div>
+        <div class="flex justify-end space-x-2 pt-2 border-t border-[#E2E8F0]">
+          <button type="button" onclick="closeAddKomarigotoModal()" class="px-4 py-2 rounded-lg bg-[#F4F7FA] text-[#14243A] font-semibold">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-[#006BB6] text-white font-semibold">Save Record</button>
         </div>
       </form>
     </div>
@@ -2529,7 +2634,7 @@
           if (!opts || opts.text === undefined) return;
           const { ctx, chartArea: { left, top, right, bottom } } = chart;
           ctx.save();
-          ctx.font = '700 18px "Inter", "Segoe UI", sans-serif';
+          ctx.font = '700 22px "Inter", "Segoe UI", sans-serif';
           ctx.fillStyle = '#14243A';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
@@ -2940,6 +3045,8 @@
       await fetchBatches();
       await fetchDepartmentNominationsStats();
       await fetchCertifications();
+      await fetchKaizens();
+      await fetchKomarigoto();
     }
 
     async function renderWTPersonalDashboard(user) {
@@ -5345,9 +5452,54 @@
       return k ? `#${k.id} (${k.category}): ${k.name}` : `KVP #${num}`;
     }
 
+    const PB_STEP_TITLES = {
+      1: 'Training Details, Classroom Learning Summary & Action Learning Flow',
+      2: '3.1. Listing of Own Worksite KOMARIGOTO (Challenges)',
+      3: '3.2 & 3.3. Applying TPS on KOMARIGOTO (21 KVP & Feasibility)',
+      4: '3.4 & 3.5. Countermeasure Impact & Implementation Plan',
+      5: '3.6 & 7. Own Outlook (After Implementation & Jishuken-2)',
+      6: '5 & 3.7–3.9. Phase-1 & Jishuken Master Trainer Evaluation'
+    };
+
+    function renderActionLearningFlowDiagram(compact = false) {
+      const boxCls = compact
+        ? 'rounded border border-[#CBD5E1] bg-[#F8FAFC] px-2 py-1 text-[9.5px] leading-tight text-center font-medium text-[#14243A]'
+        : 'rounded-md border border-[#CBD5E1] bg-[#F8FAFC] px-2.5 py-1.5 text-[11px] leading-tight text-center font-semibold text-[#14243A]';
+      const arrow = `<div class="text-center text-[#006BB6] font-bold leading-none ${compact ? 'text-[9px]' : 'text-xs'}">↓</div>`;
+      return `
+        <div class="space-y-1.5">
+          <div class="rounded-lg border border-[#006BB6]/40 bg-[#EBF3FB]/40 p-2 space-y-1">
+            <div class="text-[10px] font-bold uppercase tracking-wide text-[#006BB6] text-center">Phase-1 &bull; a) Implementation in Own Worksite</div>
+            <div class="grid grid-cols-1 ${compact ? 'gap-0.5' : 'gap-1'}">
+              <div class="${boxCls}">Listing of own worksite KOMARIGOTO</div>${arrow}
+              <div class="${boxCls}">Worksite observation (by 21 KVP)</div>${arrow}
+              <div class="${boxCls}">Applying TPS on KOMARIGOTO (Guidance by trainer)</div>${arrow}
+              <div class="${boxCls}">Listing of all probable countermeasures &amp; impact</div>${arrow}
+              <div class="${boxCls}">Feasibility Check &amp; implementation</div>${arrow}
+              <div class="${boxCls}">Own outlook after implementation</div>
+            </div>
+          </div>
+          <div class="text-center text-[#F58220] font-bold leading-none ${compact ? 'text-xs' : 'text-sm'}">▼</div>
+          <div class="rounded-lg border border-[#F58220]/50 bg-orange-50/60 p-2 space-y-1">
+            <div class="text-[10px] font-bold uppercase tracking-wide text-[#C2410C] text-center">Phase-2 &bull; Any Two Internal Jishukens &lt;Mc, Assy, Log&gt;</div>
+            <div class="grid grid-cols-1 ${compact ? 'gap-0.5' : 'gap-1'}">
+              <div class="${boxCls}">TPS Skill Demonstration in two Internal Jishukens</div>${arrow}
+              <div class="${boxCls}">Jishuken reporting (observation by Trainer)</div>${arrow}
+              <div class="${boxCls}">Overall Performance evaluation by the trainer</div>
+            </div>
+          </div>
+          <div class="flex justify-center pt-0.5">
+            <span class="px-3 py-0.5 rounded-full bg-[#123D65] text-white font-bold ${compact ? 'text-[9.5px]' : 'text-[11px]'} tracking-wide">★ TPS CHAMPION</span>
+          </div>
+        </div>`;
+    }
+
     async function loadPresentationBoardTab(empIdOverride = null) {
       if (!currentUser) return;
       if (!kvpData || !kvpData.length) await fetchKVP();
+      const flowBox = document.getElementById('pb-sheet1-flow-diagram');
+      if (flowBox) flowBox.innerHTML = renderActionLearningFlowDiagram(true);
+      fetchKomarigoto();
       const statusEl = document.getElementById('pb-save-status');
       if (statusEl) statusEl.innerText = 'Loading...';
       try {
@@ -5377,6 +5529,7 @@
           statusEl.innerText = data.saved_at ? `Saved: ${data.saved_at}` : 'Draft (not saved yet)';
         }
         pbHydrateFormInputs();
+        setPbSheet(pbState.sheet || 1);
         renderPbTables();
         if (pbState.mode === 'board') renderPbMasterBoard();
         if (pbState.mode === 'deck') renderPbDeck();
@@ -5399,7 +5552,8 @@
       document.getElementById('pb-in-trainer').value = b.training_trainer || '';
       document.getElementById('pb-in-classroom').value = b.classroom_summary || '';
       document.getElementById('pb-in-revision').value = b.revision || '';
-      document.getElementById('pb-in-flow').value = b.action_learning_flow || '';
+      const flowBox = document.getElementById('pb-sheet1-flow-diagram');
+      if (flowBox) flowBox.innerHTML = renderActionLearningFlowDiagram(true);
       document.getElementById('pb-in-eval-3m').value = b.eval_3m || '';
       document.getElementById('pb-in-eval-kvp').value = b.eval_kvp || '';
       document.getElementById('pb-in-eval-37').value = b.eval_37 || '';
@@ -5429,7 +5583,6 @@
       b.training_trainer = document.getElementById('pb-in-trainer')?.value || '';
       b.classroom_summary = document.getElementById('pb-in-classroom')?.value || '';
       b.revision = document.getElementById('pb-in-revision')?.value || '';
-      b.action_learning_flow = document.getElementById('pb-in-flow')?.value || '';
       if (pbState.canEditEval) {
         b.eval_3m = document.getElementById('pb-in-eval-3m')?.value || '';
         b.eval_kvp = document.getElementById('pb-in-eval-kvp')?.value || '';
@@ -5460,19 +5613,20 @@
 
     function setPbSheet(n) {
       pbSyncFields();
-      pbState.sheet = n;
+      pbState.sheet = Math.max(1, Math.min(6, Number(n) || 1));
       for (let i = 1; i <= 6; i++) {
-        document.getElementById(`pb-sheet-pane-${i}`)?.classList.toggle('hidden', i !== n);
-        const t = document.getElementById(`pb-sheet-tab-${i}`);
-        if (t) {
-          t.classList.toggle('bg-[#006BB6]', i === n);
-          t.classList.toggle('text-white', i === n);
-          t.classList.toggle('border-[#006BB6]', i === n);
-          t.classList.toggle('bg-white', i !== n);
-          t.classList.toggle('text-[#14243A]', i !== n);
-          t.classList.toggle('border-[#CBD5E1]', i !== n);
-        }
+        document.getElementById(`pb-sheet-pane-${i}`)?.classList.toggle('hidden', i !== pbState.sheet);
       }
+      const badge = document.getElementById('pb-step-badge');
+      if (badge) badge.innerText = `Step ${pbState.sheet} of 6`;
+      const lbl = document.getElementById('pb-step-label');
+      if (lbl) lbl.innerText = PB_STEP_TITLES[pbState.sheet] || '';
+      const prog = document.getElementById('pb-step-progress');
+      if (prog) prog.style.width = `${((pbState.sheet / 6) * 100).toFixed(1)}%`;
+      const prevBtn = document.getElementById('pb-btn-prev-sheet');
+      if (prevBtn) prevBtn.disabled = pbState.sheet <= 1;
+      const nextBtn = document.getElementById('pb-btn-next-sheet');
+      if (nextBtn) nextBtn.disabled = pbState.sheet >= 6;
       renderPbTables();
     }
     function pbNextSheet() { if (pbState.sheet < 6) setPbSheet(pbState.sheet + 1); }
@@ -5677,7 +5831,7 @@
           <div><b>Trainer:</b> ${pbEsc(b.training_trainer)}</div>
         `)}
         ${pbBoardBox('2. Classroom Learning Summary :-', pbEsc(b.revision), `<div class="whitespace-pre-line">${pbEsc(b.classroom_summary || '-')}</div>`)}
-        ${pbBoardBox('3. Action Learning Flow :-', '12 Weeks', `<div class="whitespace-pre-line">${pbEsc(b.action_learning_flow || '-')}</div>`)}
+        ${pbBoardBox('3. Action Learning Flow :-', 'Phase 1 & 2', renderActionLearningFlowDiagram(true))}
         ${pbBoardBox('3.1. Listing of own worksite KOMARIGOTO', `${chs.length} Items`, chs.map((c, i) => {
           const cats = ['S', 'E', 'Q', 'P', 'C'].filter(k => (c.cat || {})[k]).join('/');
           return `<div class="border border-[#E2E8F0] rounded p-1.5 bg-[#F8FAFC]">
@@ -5802,7 +5956,7 @@
         {
           label: 'Slide 2: Action Learning Flow',
           title: '3. Action Learning Flow',
-          html: `<div class="border border-[#CBD5E1] rounded-lg p-4 bg-[#F8FAFC] text-sm whitespace-pre-line leading-relaxed">${pbEsc(b.action_learning_flow || '-')}</div>`
+          html: `<div class="max-w-2xl mx-auto">${renderActionLearningFlowDiagram(false)}</div>`
         },
         {
           label: 'Slide 3: 3.1 Komarigoto',
@@ -6027,6 +6181,200 @@
       } finally {
         if (btn) btn.disabled = false;
       }
+    }
+
+    // ==========================================
+    // PROBLEM LOG & VISUAL INSIGHTS (BELOW PRESENTATION BOARD)
+    // ==========================================
+    function toggleModalKomarigotoCtrl() {
+      const st = document.getElementById('modal-komarigoto-status')?.value;
+      const wrap = document.getElementById('modal-komarigoto-ctrl-wrap');
+      if (wrap) wrap.classList.toggle('hidden', st !== 'Completed');
+    }
+
+    function openAddKomarigotoModal() {
+      const err = document.getElementById('modal-komarigoto-error');
+      if (err) err.classList.add('hidden');
+      const modalSel = document.getElementById('modal-komarigoto-emp');
+      if (modalSel && !modalSel.options.length && employeesData.length) {
+        modalSel.innerHTML = employeesData.map(e => `<option value="${e.id}">${pbEsc(e.name)} (#${pbEsc(e.emp_no)}) - ${pbEsc(e.hierarchy_role)}</option>`).join('');
+      }
+      const kvpSel = document.getElementById('modal-komarigoto-kvp');
+      if (kvpSel && Array.isArray(kvpData) && kvpData.length) {
+        kvpSel.innerHTML = kvpData.map(k => `<option value="${k.id}">#${k.id} - ${pbEsc(k.name)} (${pbEsc(k.category)})</option>`).join('');
+      }
+      toggleModalKomarigotoCtrl();
+      document.getElementById('add-komarigoto-modal')?.classList.remove('hidden');
+    }
+
+    function closeAddKomarigotoModal() {
+      document.getElementById('add-komarigoto-modal')?.classList.add('hidden');
+    }
+
+    async function submitKomarigoto(e) {
+      e.preventDefault();
+      const errEl = document.getElementById('modal-komarigoto-error');
+      if (errEl) errEl.classList.add('hidden');
+      const st = document.getElementById('modal-komarigoto-status')?.value || 'Not Started';
+      const ctrlNo = (document.getElementById('modal-komarigoto-ctrl')?.value || '').trim().toUpperCase();
+      if (st === 'Completed' && !ctrlNo) {
+        if (errEl) { errEl.innerText = 'Please enter the Kaizen Control Number to mark as Completed.'; errEl.classList.remove('hidden'); }
+        return;
+      }
+      const res = await fetch('/api/komarigoto', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          emp_id: document.getElementById('modal-komarigoto-emp').value,
+          challenge: `[${document.getElementById('modal-komarigoto-machine').value.trim()}] ${document.getElementById('modal-komarigoto-problem').value.trim()}`,
+          impact: document.getElementById('modal-komarigoto-savings').value || '0',
+          viewpoints_21: document.getElementById('modal-komarigoto-kvp').value,
+          countermeasures: document.getElementById('modal-komarigoto-countermeasure').value,
+          status: st,
+          kaizen_control_no: ctrlNo
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        if (errEl) { errEl.innerText = data.error || 'Failed to save problem record.'; errEl.classList.remove('hidden'); }
+        return;
+      }
+      closeAddKomarigotoModal();
+      document.getElementById('komarigoto-form')?.reset();
+      fetchKomarigoto();
+      fetchStats(currentUser?.emp_no || 'TPS001');
+    }
+
+    async function updateProblemStatus(komId, newStatus) {
+      let ctrlNo = '';
+      if (newStatus === 'Completed') {
+        ctrlNo = (prompt('Enter Approved Kaizen Control Number to mark as Completed:') || '').trim().toUpperCase();
+        if (!ctrlNo) {
+          fetchKomarigoto();
+          return;
+        }
+      }
+      try {
+        const res = await fetch(`/api/komarigoto/${komId}/status`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: newStatus, kaizen_control_no: ctrlNo })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          alert(data.error || 'Unable to update status.');
+        } else if (data.message && data.status !== newStatus) {
+          alert(data.message);
+        }
+      } catch (err) {
+        alert('Error updating problem status.');
+      }
+      fetchKomarigoto();
+    }
+
+    let komarigotoCharts = { status: null, cat: null };
+    async function fetchKomarigoto() {
+      try {
+        const sup = currentUser ? currentUser.emp_no : '';
+        const res = await fetch(`/api/komarigoto${sup ? '?supervisor=' + encodeURIComponent(sup) : ''}`);
+        const list = await res.json();
+        renderKomarigotoVisuals(Array.isArray(list) ? list : []);
+      } catch (e) { console.error('Komarigoto load error:', e); }
+    }
+
+    function renderKomarigotoVisuals(list) {
+      const totalEl = document.getElementById('komarigoto-viz-total');
+      const feasEl = document.getElementById('komarigoto-viz-feasible');
+      const impEl = document.getElementById('komarigoto-viz-impact');
+      const grid = document.getElementById('komarigoto-visual-grid');
+
+      const total = list.length;
+      const feasible = list.filter(x => String(x.feasibility || '').toLowerCase() !== 'unfeasible').length;
+      const totalImpact = list.reduce((acc, x) => acc + (parseFloat(String(x.impact || '0').replace(/[^\d.]/g, '')) || 0), 0);
+
+      if (totalEl) totalEl.innerText = total;
+      if (feasEl) feasEl.innerText = feasible;
+      if (impEl) impEl.innerText = `₹${totalImpact.toLocaleString('en-IN')}`;
+
+      const statusCounts = {};
+      const catCounts = {};
+      list.forEach(item => {
+        const st = (item.status || 'Not Started').trim();
+        const normSt = st === 'Identified' ? 'Not Started' : st;
+        statusCounts[normSt] = (statusCounts[normSt] || 0) + 1;
+        const cat = (item.viewpoints_21 || item.category || 'General').trim();
+        catCounts[cat] = (catCounts[cat] || 0) + 1;
+      });
+
+      const ctxS = document.getElementById('komarigotoStatusChart')?.getContext('2d');
+      if (ctxS && window.Chart) {
+        if (komarigotoCharts.status) komarigotoCharts.status.destroy();
+        const sLabels = Object.keys(statusCounts);
+        komarigotoCharts.status = new Chart(ctxS, {
+          type: 'doughnut',
+          data: {
+            labels: sLabels.length ? sLabels : ['No Data'],
+            datasets: [{
+              data: sLabels.length ? Object.values(statusCounts) : [1],
+              backgroundColor: sLabels.length ? ['#006BB6', '#009D91', '#F58220', '#7C3AED', '#10B981'] : ['#E2E8F0']
+            }]
+          },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { boxWidth: 10, font: { size: 11 } } } } }
+        });
+      }
+
+      const ctxC = document.getElementById('komarigotoCategoryChart')?.getContext('2d');
+      if (ctxC && window.Chart) {
+        if (komarigotoCharts.cat) komarigotoCharts.cat.destroy();
+        const cLabels = Object.keys(catCounts).slice(0, 8);
+        komarigotoCharts.cat = new Chart(ctxC, {
+          type: 'bar',
+          data: {
+            labels: cLabels.length ? cLabels : ['None'],
+            datasets: [{
+              label: 'Problems',
+              data: cLabels.length ? cLabels.map(l => catCounts[l]) : [0],
+              backgroundColor: '#F58220',
+              borderRadius: 5
+            }]
+          },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+        });
+      }
+
+      if (!grid) return;
+      if (!list.length) {
+        grid.innerHTML = '<div class="col-span-full p-6 text-center text-xs text-[#64748B] border border-dashed border-[#CBD5E1] rounded-lg">No problems logged yet. Use "+ Log Problem" above to visualize shop-floor challenges.</div>';
+        return;
+      }
+
+      grid.innerHTML = list.map(k => {
+        const impVal = parseFloat(String(k.impact || '0').replace(/[^\d.]/g, '')) || 0;
+        const st = k.status || 'Not Started';
+        const normSt = st === 'Identified' ? 'Not Started' : st;
+        const stBadge = normSt === 'Completed'
+          ? 'bg-emerald-100 text-emerald-800'
+          : (normSt === 'UnderProgress' ? 'bg-blue-100 text-blue-800' : 'bg-amber-50 text-amber-800');
+        return `
+          <div class="border border-[#E2E8F0] rounded-lg p-3.5 bg-white hover:border-[#006BB6]/50 transition flex flex-col justify-between space-y-2.5">
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-mono text-xs font-bold text-[#006BB6]">#${k.id} &bull; ${escapeKaizenHtml(k.emp_name || 'Associate')}</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${stBadge}">${escapeKaizenHtml(normSt)}</span>
+              </div>
+              <div class="text-[11px] text-[#64748B] mt-0.5">${escapeKaizenHtml(k.working_area || 'Plant')}${k.kaizen_control_no ? ` &bull; <span class="font-mono text-[#006BB6]">Kaizen: ${escapeKaizenHtml(k.kaizen_control_no)}</span>` : ''}</div>
+              <div class="text-xs font-semibold text-[#14243A] mt-2">${escapeKaizenHtml(k.challenge || '-')}</div>
+              ${k.countermeasures ? `<div class="text-[11px] text-[#475569] mt-1 bg-[#F8FAFC] p-2 rounded border border-[#E2E8F0]"><b>Countermeasure:</b> ${escapeKaizenHtml(k.countermeasures)}</div>` : ''}
+            </div>
+            <div class="flex items-center justify-between gap-2 pt-2 border-t border-[#E2E8F0] text-[11px]">
+              <select onchange="updateProblemStatus(${k.id}, this.value)" class="bg-[#F8FAFC] border border-[#CBD5E1] rounded px-2 py-1 text-[11px] font-semibold text-[#14243A]">
+                <option value="Not Started" ${normSt === 'Not Started' ? 'selected' : ''}>Not Started</option>
+                <option value="UnderProgress" ${normSt === 'UnderProgress' ? 'selected' : ''}>UnderProgress</option>
+                <option value="Completed" ${normSt === 'Completed' ? 'selected' : ''}>Completed</option>
+              </select>
+              <span class="font-mono font-bold text-emerald-700">₹${impVal.toLocaleString('en-IN')}</span>
+            </div>
+          </div>`;
+      }).join('');
     }
 
     let kaizensData = [];
