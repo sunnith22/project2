@@ -296,11 +296,11 @@ def build_presentation_pptx_bytes(board_data, emp_name="", emp_no=""):
     # ------------------------------------------------------------------
     # SLIDE 4: 3.2 (21 KVP) & 3.3 Applying TPS on KOMARIGOTO
     # ------------------------------------------------------------------
-    t33_rows = [["Sno", "Challenge (from 3.1)", "21 KVP", "Probable Countermeasures", "P / O", "If Not Feasible, Why?"]]
+    t33_rows = [["Sno", "Challenge", "21 KVP", "Probable Countermeasures", "P / O", "If Not Feasible, Why?"]]
     for i, c in enumerate(challenges[:10]):
         kvp_str = ", ".join(f"#{k}" for k in (c.get("kvps") or [])) or "-"
         po = "/".join(lbl for flag, lbl in ((c.get("feasible_p"), "P"), (c.get("feasible_o"), "O")) if flag) or "Not Feasible"
-        t33_rows.append([str(i + 1), c.get("challenge", ""), kvp_str, c.get("countermeasure", ""), po, c.get("unfeasible_reason", "") or "-"])
+        t33_rows.append([str(i + 1), c.get("challenge_33") or "", kvp_str, c.get("countermeasure", ""), po, c.get("unfeasible_reason", "") or "-"])
     if len(t33_rows) == 1:
         t33_rows.append(["1", "-", "-", "-", "-", "-"])
     s4_tbl = _table_shape(10, 0.3, 0.88, 12.73, 5.9, [0.55, 2.7, 1.5, 3.6, 1.1, 3.28], t33_rows)

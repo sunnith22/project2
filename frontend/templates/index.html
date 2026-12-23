@@ -1653,21 +1653,25 @@
 
           <!-- Sheet 4: 3.2 & 3.3 Countermeasures + 21 KVP -->
           <div id="pb-sheet-pane-3" class="hidden ent-card p-4 sm:p-5 space-y-3">
-            <div class="border-b border-[#E2E8F0] pb-2">
-              <h3 class="ent-card-title">3.2 Worksite Observation (by 21 KVP) &amp; 3.3 Applying TPS on KOMARIGOTO &lt;Probable Countermeasures &amp; Feasibility&gt;</h3>
-              <p class="text-xs text-[#64748B]">Challenges pull automatically from Sheet 3.1. Click KVP numbers (1&ndash;21; hover for description) directly inside each row.</p>
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-2">
+              <div>
+                <h3 class="ent-card-title">3.2 Worksite Observation (by 21 KVP) &amp; 3.3 Applying TPS on KOMARIGOTO &lt;Probable Countermeasures &amp; Feasibility&gt;</h3>
+                <p class="text-xs text-[#64748B]">Enter challenges manually below. Click KVP numbers (1&ndash;21; hover for description) directly inside each row.</p>
+              </div>
+              <button type="button" onclick="pbAddChallengeRow()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#006BB6] hover:bg-[#0878CD] text-white">+ Add Row</button>
             </div>
             <div class="overflow-x-auto">
               <table class="w-full text-xs border-collapse border border-[#CBD5E1]">
                 <thead>
                   <tr class="bg-[#F4F7FA] text-[#14243A]">
                     <th class="border border-[#CBD5E1] p-2 w-10 text-center">Sno</th>
-                    <th class="border border-[#CBD5E1] p-2 min-w-[170px] text-left">Challenges (Refer 3.1)</th>
+                    <th class="border border-[#CBD5E1] p-2 min-w-[190px] text-left">Challenges</th>
                     <th class="border border-[#CBD5E1] p-2 min-w-[235px] text-left">21 KVP Sheet (1&ndash;21)</th>
                     <th class="border border-[#CBD5E1] p-2 min-w-[190px] text-left">Probable Countermeasures</th>
                     <th class="border border-[#CBD5E1] p-2 w-11 text-center" title="Practicality / Process Feasible">P</th>
                     <th class="border border-[#CBD5E1] p-2 w-11 text-center" title="Operational / Other Feasible">O</th>
                     <th class="border border-[#CBD5E1] p-2 min-w-[150px] text-left">If not feasible, why ?</th>
+                    <th class="border border-[#CBD5E1] p-2 w-10 text-center">Del</th>
                   </tr>
                 </thead>
                 <tbody id="pb-tbl-33-body"></tbody>
@@ -5638,6 +5642,7 @@
       list.push({
         sno: list.length + 1,
         challenge: '',
+        challenge_33: '',
         cat: { S: false, E: false, Q: false, P: true, C: false },
         target: 'Target: ',
         actual: 'Actual: ',
@@ -5727,7 +5732,7 @@
           return `
             <tr>
               <td class="border border-[#CBD5E1] p-1.5 text-center font-mono font-bold">${idx + 1}</td>
-              <td class="border border-[#CBD5E1] p-1.5 text-xs font-medium">${c.challenge ? pbEsc(c.challenge) : '<span class="text-[#64748B] italic">Refer Sheet 3.1 row ' + (idx + 1) + '</span>'}</td>
+              <td class="border border-[#CBD5E1] p-1.5"><textarea rows="2" onchange="pbState.board.challenges[${idx}].challenge_33=this.value" class="w-full border border-[#CBD5E1] rounded px-2 py-1 text-xs" placeholder="Enter challenge manually...">${pbEsc(c.challenge_33 || '')}</textarea></td>
               <td class="border border-[#CBD5E1] p-1.5">
                 <div class="flex flex-wrap gap-1">
                   ${Array.from({ length: 21 }, (_, i) => i + 1).map(num => {
@@ -5740,6 +5745,7 @@
               <td onclick="pbState.board.challenges[${idx}].feasible_p=!pbState.board.challenges[${idx}].feasible_p; renderPbTables();" class="border border-[#CBD5E1] p-1 text-center cursor-pointer font-bold select-none ${c.feasible_p ? 'bg-[#10B981] text-white' : 'bg-white text-[#64748B]'}">${c.feasible_p ? '✓' : '-'}</td>
               <td onclick="pbState.board.challenges[${idx}].feasible_o=!pbState.board.challenges[${idx}].feasible_o; renderPbTables();" class="border border-[#CBD5E1] p-1 text-center cursor-pointer font-bold select-none ${c.feasible_o ? 'bg-[#009D91] text-white' : 'bg-white text-[#64748B]'}">${c.feasible_o ? '✓' : '-'}</td>
               <td class="border border-[#CBD5E1] p-1.5"><input value="${pbEsc(c.unfeasible_reason)}" onchange="pbState.board.challenges[${idx}].unfeasible_reason=this.value" class="w-full border border-[#CBD5E1] rounded px-2 py-1 text-xs" placeholder="${(c.feasible_p || c.feasible_o) ? 'Feasible' : 'Reason required'}"></td>
+              <td class="border border-[#CBD5E1] p-1.5 text-center"><button type="button" onclick="pbDeleteChallengeRow(${idx})" class="text-[#DC2626] hover:opacity-75"><i class="fa-solid fa-trash-can"></i></button></td>
             </tr>
           `;
         }).join('');
@@ -5986,7 +5992,7 @@
                 <thead><tr class="bg-[#123D65] text-white"><th class="border border-[#CBD5E1] p-2">Sno</th><th class="border border-[#CBD5E1] p-2 text-left">Challenge</th><th class="border border-[#CBD5E1] p-2">21 KVP</th><th class="border border-[#CBD5E1] p-2 text-left">Probable Countermeasure</th><th class="border border-[#CBD5E1] p-2">P / O</th><th class="border border-[#CBD5E1] p-2 text-left">If Not Feasible, Why?</th></tr></thead>
                 <tbody>${chs.map((c, i) => `<tr>
                   <td class="border border-[#CBD5E1] p-2 text-center font-bold">${i + 1}</td>
-                  <td class="border border-[#CBD5E1] p-2">${pbEsc(c.challenge || '-')}</td>
+                  <td class="border border-[#CBD5E1] p-2">${pbEsc(c.challenge_33 || '-')}</td>
                   <td class="border border-[#CBD5E1] p-2 text-center font-mono font-bold text-[#006BB6]">${(c.kvps || []).map(x => '#' + x).join(', ') || '-'}</td>
                   <td class="border border-[#CBD5E1] p-2">${pbEsc(c.countermeasure || '-')}</td>
                   <td class="border border-[#CBD5E1] p-2 text-center font-bold">${[c.feasible_p ? 'P' : '', c.feasible_o ? 'O' : ''].filter(Boolean).join('/') || 'Not Feasible'}</td>
