@@ -1,40 +1,41 @@
 """
-TIEI TPS Competency Portal — Automated Progress Digest Email Service
-Sends periodic TPS progress summaries across all 15 stages + shop-floor Kaizens:
-- Monthly (1st of each month): Managers (role='Manager' only) + TPS Coordinator / Trainer
-- Bi-Weekly (every 2 weeks: 1st & 15th of each month): Group Leaders (role='GL')
+TIEI TPS Competency Portal — Automated PDF Progress Digest Email Service
+Sends periodic 2-page PDF reports as email attachments (no inline report tables):
+- Monthly (1st working day of each month, Mon–Fri): Managers (role='Manager' only) + TPS Coordinator / Trainer
+- Bi-Weekly (every 2 weeks: 1st & 15th): Group Leaders (role='GL')
 
-Uses digest_dispatches for idempotent deduplication across restarts and reuses mailer SMTP settings.
+PDF Structure:
+- Page 1: TPS Basics (AE & TL) — 3 KPI Cards (Training Completed, Certified, Cumulative Completed) + Detail Tables
+- Page 2: TPS Advance (GL, AM & DM) — Same 3 KPI Cards + Detail Tables + Upcoming Current-Month Training KPI Card
 """
 
-from calendar import monthrange
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from email.message import EmailMessage
-from html import escape
 
 try:
     import config
     from core import (
-        ADMIN_EMP_NOS, ADMIN_ROLES, TPS_ELIGIBLE_ROLES,
-        APPROVED_KAIZEN_STATUSES, is_tps_admin_user,
+        TPS_BASIC_ROLES, TPS_ADVANCE_ROLES, TPS_ELIGIBLE_ROLES,
+        is_tps_admin_user, is_emp_basic_certified, is_emp_advance_certified,
         get_subordinate_emp_nos, sync_completed_training_stages
     )
     from mailer import is_smtp_configured, _open_smtp_connection, _insert_email_log
+    from digest_pdf import build_progress_digest_pdf_bytes
 except ImportError:
     from . import config
     from .core import (
-        ADMIN_EMP_NOS, ADMIN_ROLES, TPS_ELIGIBLE_ROLES,
-        APPROVED_KAIZEN_STATUSES, is_tps_admin_user,
+        TPS_BASIC_ROLES, TPS_ADVANCE_ROLES, TPS_ELIGIBLE_ROLES,
+        is_tps_admin_user, is_emp_basic_certified, is_emp_advance_certified,
         get_subordinate_emp_nos, sync_completed_training_stages
     )
     from .mailer import is_smtp_configured, _open_smtp_connection, _insert_email_log
+    from .digest_pdf import build_progress_digest_pdf_bytes
 
 
 def _parse_date_yyyy_mm_dd(raw):
     s = str(raw or "").strip()
     if not s:
         return None
-    s10 = s[:10]
     for fmt in ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y", "%Y/%m/%d", "%d-%b-%Y"):
         try:
             return datetime.strptime(s[:11].strip(), fmt).strftime("%Y-%m-%d")
@@ -42,26 +43,18 @@ def _parse_date_yyyy_mm_dd(raw):
             pass
     for fmt in ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y"):
         try:
-            return datetime.strptime(s10, fmt).strftime("%Y-%m-%d")
+            return datetime.strptime(s[:10], fmt).strftime("%Y-%m-%d")
         except ValueError:
             pass
     return None
 
 
-def _month_year_in_range(month_year_str, start_date, end_date):
-    s = str(month_year_str or "").strip()
-    if not s:
-        return False
-    for fmt in ("%b %Y", "%B %Y", "%b-%Y", "%Y-%m", "%m/%Y", "%b-%y", "%b %y"):
-        try:
-            dt = datetime.strptime(s, fmt)
-            m_start = dt.strftime("%Y-%m-01")
-            last_day = monthrange(dt.year, dt.month)[1]
-            m_end = dt.strftime(f"%Y-%m-{last_day:02d}")
-            return not (m_end < start_date or m_start > end_date)
-        except ValueError:
-            pass
-    return False
+def _first_working_day_of_month(year, month):
+    """Returns the first Monday–Friday date of (year, month)."""
+    d = date(year, month, 1)
+    while d.weekday() >= 5:  # 5=Saturday, 6=Sunday
+        d += timedelta(days=1)
+    return d
 
 
 def _prev_month_bounds(ref_date):
@@ -78,24 +71,27 @@ def _prev_month_bounds(ref_date):
 
 def get_due_digest_windows(now=None):
     """
-    Returns due schedule windows for automatic execution:
-    - Monthly Managers & Coordinator/Trainer: triggers on days 1-3 for the completed previous month.
-    - Bi-Weekly GL Level: triggers on days 1-2 (15th..end of previous month) and days 15-16 (1st..14th of current month).
+    Returns due schedule windows:
+    - Monthly (Managers & TPS Coordinator/Trainer): triggers on the 1st working day (Mon–Fri)
+      of the month (+2-day catch-up window, deduplicated via digest_dispatches).
+    - Bi-Weekly (GL Level): triggers on days 1-2 (15th..end of prior month) and 15-16 (1st..14th current month).
     """
     now_dt = now or datetime.now()
-    day = now_dt.day
+    today_d = now_dt.date() if isinstance(now_dt, datetime) else now_dt
+    day = today_d.day
     windows = []
 
     p_start, p_end, p_ym, p_lbl = _prev_month_bounds(now_dt)
+    first_wd = _first_working_day_of_month(today_d.year, today_d.month)
 
-    if 1 <= day <= 3:
+    if first_wd <= today_d <= first_wd + timedelta(days=2) and today_d.weekday() < 5:
         windows.append({
             "scope": "monthly",
             "period_key": f"MONTHLY:{p_ym}",
             "period_label": p_lbl,
             "start_date": p_start,
             "end_date": p_end,
-            "cadence_label": "Monthly Progress Summary",
+            "cadence_label": "Monthly Competency Progress Report",
         })
 
     if 1 <= day <= 2:
@@ -106,7 +102,7 @@ def get_due_digest_windows(now=None):
             "period_label": f"15 {p_lbl} – {p_end[-2:]} {p_lbl}",
             "start_date": h2_start,
             "end_date": p_end,
-            "cadence_label": "Bi-Weekly Team Progress Update",
+            "cadence_label": "Bi-Weekly Team Progress Report",
         })
     elif 15 <= day <= 16:
         c_ym = now_dt.strftime("%Y-%m")
@@ -117,7 +113,7 @@ def get_due_digest_windows(now=None):
             "period_label": f"01 {c_lbl} – 14 {c_lbl}",
             "start_date": f"{c_ym}-01",
             "end_date": f"{c_ym}-14",
-            "cadence_label": "Bi-Weekly Team Progress Update",
+            "cadence_label": "Bi-Weekly Team Progress Report",
         })
 
     return windows
@@ -151,32 +147,46 @@ def _record_dispatch(conn, digest_key, digest_type, period_label, emp_no, email,
         )
 
 
-def collect_period_progress(conn, scoped_emp_ids, scoped_emp_nos, start_date, end_date, allow_month_fallback=True):
+def collect_period_progress(conn, scoped_emp_ids, scoped_emp_nos, start_date, end_date, allow_month_fallback=True, ref_now=None):
     """
-    Collects all progress across Stages 1-15 + Certifications + Shop-Floor Kaizens
-    within [start_date, end_date] for the given associate scope.
+    Collects TPS Basics (AE/TL) & TPS Advance (GL/AM/DM) data for the PDF report:
+      - Training completed in [start_date, end_date] (last month)
+      - Certified in [start_date, end_date] (last month)
+      - Cumulative training completed till today (includes certified)
+      - Upcoming scheduled training in current month (ref_now's month)
     """
     cursor = conn.cursor()
     sync_completed_training_stages(conn)
+    now_dt = ref_now or datetime.now()
+    cur_ym = now_dt.strftime("%Y-%m")
+    cur_month_label = now_dt.strftime("%b %Y")
+    today_str = now_dt.strftime("%Y-%m-%d")
+
+    def _empty_track():
+        return {"training_completed": [], "certified": [], "cumulative_trained": 0}
 
     if not scoped_emp_ids and not scoped_emp_nos:
         return {
-            "training_completed": [],
-            "stage_upgrades": [],
-            "certifications": [],
-            "kaizens": [],
-            "total_kaizens_proposed": 0,
-            "total_kaizens_approved": 0,
+            "basics": _empty_track(),
+            "advance": _empty_track(),
+            "upcoming": {"total": 0, "basics_count": 0, "advance_count": 0, "batches": []},
+            "current_month_label": cur_month_label,
             "total_events": 0,
         }
 
-    emp_rows = cursor.execute(
-        "SELECT id, emp_no, name, working_area, hierarchy_role FROM employees"
-    ).fetchall()
+    emp_rows = [dict(r) for r in cursor.execute(
+        """SELECT id, emp_no, name, working_area, hierarchy_role,
+                  COALESCE(current_level, 1) AS current_level,
+                  COALESCE(practitioner_certified, 0) AS practitioner_certified,
+                  COALESCE(champion_certified, 0) AS champion_certified,
+                  COALESCE(tps_basic_certified, 0) AS tps_basic_certified,
+                  COALESCE(tps_advance_certified, 0) AS tps_advance_certified
+           FROM employees"""
+    ).fetchall()]
+
     emp_by_id = {}
     emp_by_no = {}
-    for er in emp_rows:
-        ed = dict(er)
+    for ed in emp_rows:
         emp_by_id[ed["id"]] = ed
         eno = str(ed.get("emp_no") or "").strip().upper()
         if eno:
@@ -186,272 +196,209 @@ def collect_period_progress(conn, scoped_emp_ids, scoped_emp_nos, start_date, en
                 emp_by_no.setdefault(eno.zfill(5), ed)
 
     id_set = set(scoped_emp_ids or [])
-    no_set = {str(n).strip().upper() for n in (scoped_emp_nos or []) if str(n).strip()}
+    no_set = set()
+    for n in (scoped_emp_nos or []):
+        nu = str(n or "").strip().upper()
+        if nu:
+            no_set.add(nu)
+            if nu.isdigit():
+                no_set.add(nu.lstrip("0") or "0")
+                no_set.add(nu.zfill(5))
 
-    # 1. Stage 1 Training Completed via batches ending inside [start_date, end_date]
-    training_completed = []
-    seen_trn = set()
-    be_rows = cursor.execute(
+    def _resolve_emp(eid, eno_raw):
+        eno_u = str(eno_raw or "").strip().upper()
+        if eid in emp_by_id:
+            return emp_by_id[eid]
+        if eno_u in emp_by_no:
+            return emp_by_no[eno_u]
+        if eno_u.isdigit():
+            return emp_by_no.get(eno_u.zfill(5)) or emp_by_no.get(eno_u.lstrip("0") or "0")
+        return None
+
+    # Fetch all batch enrollments + training batch metadata
+    be_rows = [dict(r) for r in cursor.execute(
         """SELECT be.emp_id, UPPER(COALESCE(be.emp_no, '')) AS emp_no, be.emp_name,
-                  be.working_area, be.category, COALESCE(be.completion_status, '') AS completion_status,
-                  tb.batch_code, tb.batch_name, tb.start_date, tb.end_date, COALESCE(tb.status, '') AS batch_status
+                  be.working_area, COALESCE(be.category, tb.category, '') AS category,
+                  COALESCE(be.completion_status, '') AS completion_status,
+                  tb.batch_code, tb.batch_name, tb.start_date, tb.end_date,
+                  COALESCE(tb.status, '') AS batch_status
            FROM batch_enrollments be
            LEFT JOIN training_batches tb ON (be.batch_id = tb.id OR be.batch_code = tb.batch_code)"""
-    ).fetchall()
-    today_str = datetime.now().strftime("%Y-%m-%d")
-    for br in be_rows:
-        bd = dict(br)
-        eid = bd.get("emp_id")
-        eno = (bd.get("emp_no") or "").strip().upper()
+    ).fetchall()]
+
+    basic_trn_period, adv_trn_period = [], []
+    seen_trn_b, seen_trn_a = set(), set()
+    cum_basic_nos, cum_adv_nos = set(), set()
+
+    upcoming_basic_nos, upcoming_adv_nos = set(), set()
+    upcoming_batches_map = {}
+
+    for bd in be_rows:
+        emp_ref = _resolve_emp(bd.get("emp_id"), bd.get("emp_no"))
+        eid = emp_ref["id"] if emp_ref else bd.get("emp_id")
+        eno = str((emp_ref or {}).get("emp_no") or bd.get("emp_no") or "").strip().upper()
         if (eid not in id_set) and (eno not in no_set):
             continue
         cst = bd["completion_status"].strip().lower()
         if cst in ("dropped", "cancelled"):
             continue
+        role = (emp_ref or {}).get("hierarchy_role") or ""
+        is_adv = (role in TPS_ADVANCE_ROLES) or (bd.get("category") == "TPS Advance" and role not in TPS_BASIC_ROLES)
+        if not is_adv and role not in TPS_BASIC_ROLES:
+            continue
+
+        eff_start = _parse_date_yyyy_mm_dd(bd.get("start_date") or bd.get("end_date"))
         eff_end = _parse_date_yyyy_mm_dd(bd.get("end_date") or bd.get("start_date"))
-        if not eff_end or not (start_date <= eff_end <= end_date):
-            continue
-        if bd["batch_status"].strip().lower() != "completed" and eff_end > today_str and cst not in ("training completed", "certified", "completed"):
-            continue
-        dedup_k = (eno or str(eid), bd.get("batch_code") or "")
-        if dedup_k in seen_trn:
-            continue
-        seen_trn.add(dedup_k)
-        emp_ref = emp_by_id.get(eid) or emp_by_no.get(eno) or {}
-        training_completed.append({
-            "emp_no": emp_ref.get("emp_no") or eno,
-            "name": emp_ref.get("name") or bd.get("emp_name") or "Associate",
-            "working_area": emp_ref.get("working_area") or bd.get("working_area") or "GD",
-            "category": bd.get("category") or "TPS Basics",
-            "batch_name": bd.get("batch_name") or bd.get("batch_code") or "Batch",
-            "batch_code": bd.get("batch_code") or "",
-            "end_date": eff_end,
-        })
+        b_st = bd["batch_status"].strip().lower()
+        is_done = (
+            cst in ("training completed", "certified", "completed")
+            or cst.startswith("stage ")
+            or b_st == "completed"
+            or (eff_end is not None and eff_end < today_str)
+        )
 
-    # 2. All Stage Progress Updates (Stages 1-15 uploaded with PDF proof in step_evidence)
-    stage_upgrades = []
-    ev_rows = cursor.execute(
-        """SELECT emp_id, step_num, step_title, filename, uploaded_at, remarks
-           FROM step_evidence
-           ORDER BY uploaded_at DESC, id DESC"""
-    ).fetchall()
-    for evr in ev_rows:
-        ev = dict(evr)
-        eid = ev.get("emp_id")
-        if eid not in id_set:
-            continue
-        up_date = _parse_date_yyyy_mm_dd(ev.get("uploaded_at"))
-        if not up_date or not (start_date <= up_date <= end_date):
-            continue
-        emp_ref = emp_by_id.get(eid) or {}
-        stage_upgrades.append({
-            "emp_no": emp_ref.get("emp_no") or "",
-            "name": emp_ref.get("name") or "Associate",
-            "working_area": emp_ref.get("working_area") or "GD",
-            "step_num": int(ev.get("step_num") or 0),
-            "step_title": ev.get("step_title") or f"Stage {ev.get('step_num')}",
-            "uploaded_date": up_date,
-            "remarks": ev.get("remarks") or "",
-        })
+        # Cumulative completed training till today
+        if is_done and eno:
+            if is_adv:
+                cum_adv_nos.add(eno)
+            else:
+                cum_basic_nos.add(eno)
 
-    # 3. Certifications Issued (Stage 8 Practitioner & Stage 15 Champion)
-    certifications = []
-    cert_rows = cursor.execute(
-        "SELECT emp_id, emp_name, cert_no, level_name, issue_date, batch_code FROM certifications ORDER BY id DESC"
-    ).fetchall()
-    for cr in cert_rows:
-        cd = dict(cr)
-        eid = cd.get("emp_id")
-        if eid not in id_set:
+        # Completed training in last month [start_date, end_date]
+        if is_done and eff_end and start_date <= eff_end <= end_date:
+            dedup_k = (eno or str(eid), bd.get("batch_code") or "")
+            item = {
+                "emp_no": eno,
+                "name": (emp_ref or {}).get("name") or bd.get("emp_name") or "Associate",
+                "working_area": (emp_ref or {}).get("working_area") or bd.get("working_area") or "GD",
+                "category": "TPS Advance" if is_adv else "TPS Basics",
+                "batch_name": bd.get("batch_name") or bd.get("batch_code") or "Batch",
+                "batch_code": bd.get("batch_code") or "",
+                "end_date": eff_end,
+            }
+            if is_adv:
+                if dedup_k not in seen_trn_a:
+                    seen_trn_a.add(dedup_k)
+                    adv_trn_period.append(item)
+            else:
+                if dedup_k not in seen_trn_b:
+                    seen_trn_b.add(dedup_k)
+                    basic_trn_period.append(item)
+
+        # Upcoming / scheduled training in current month (YYYY-MM)
+        in_cur_month = bool(
+            (eff_start and eff_start[:7] == cur_ym)
+            or (eff_end and eff_end[:7] == cur_ym)
+        )
+        if in_cur_month and b_st != "cancelled":
+            if is_adv:
+                upcoming_adv_nos.add(eno or str(eid))
+            else:
+                upcoming_basic_nos.add(eno or str(eid))
+            bkey = bd.get("batch_code") or bd.get("batch_name") or "Scheduled Batch"
+            bm = upcoming_batches_map.setdefault(bkey, {
+                "batch_name": bd.get("batch_name") or bkey,
+                "category": "TPS Advance" if is_adv else "TPS Basics",
+                "start_date": eff_start or eff_end or cur_ym,
+                "members": set(),
+            })
+            bm["members"].add(eno or str(eid))
+
+    # Include certified associates in cumulative training completed count (consistent with main dashboard KPI cards)
+    for ed in emp_rows:
+        eno = str(ed.get("emp_no") or "").strip().upper()
+        if (ed["id"] not in id_set) and (eno not in no_set):
+            continue
+        role = ed.get("hierarchy_role") or ""
+        if role in TPS_BASIC_ROLES and is_emp_basic_certified(ed):
+            cum_basic_nos.add(eno)
+        elif role in TPS_ADVANCE_ROLES and is_emp_advance_certified(ed):
+            cum_adv_nos.add(eno)
+
+    # Certifications issued during [start_date, end_date] split into Basics vs Advance
+    basic_certs, adv_certs = [], []
+    cert_rows = [dict(r) for r in cursor.execute(
+        "SELECT emp_id, emp_name, cert_no, level_name, issue_date FROM certifications ORDER BY id DESC"
+    ).fetchall()]
+    for cd in cert_rows:
+        emp_ref = _resolve_emp(cd.get("emp_id"), "")
+        if not emp_ref:
+            continue
+        eid = emp_ref["id"]
+        eno = str(emp_ref.get("emp_no") or "").strip().upper()
+        if (eid not in id_set) and (eno not in no_set):
             continue
         iss_date = _parse_date_yyyy_mm_dd(cd.get("issue_date"))
         if not iss_date or not (start_date <= iss_date <= end_date):
             continue
-        emp_ref = emp_by_id.get(eid) or {}
-        certifications.append({
-            "emp_no": emp_ref.get("emp_no") or "",
+        role = emp_ref.get("hierarchy_role") or ""
+        lvl_txt = str(cd.get("level_name") or "")
+        is_adv = (role in TPS_ADVANCE_ROLES) or ("advance" in lvl_txt.lower() and role not in TPS_BASIC_ROLES)
+        entry = {
+            "emp_no": eno,
             "name": emp_ref.get("name") or cd.get("emp_name") or "Associate",
             "working_area": emp_ref.get("working_area") or "GD",
-            "level_name": cd.get("level_name") or "TPS Certification",
-            "cert_no": cd.get("cert_no") or "",
+            "level_name": lvl_txt or ("TPS Advance" if is_adv else "TPS Basics"),
+            "cert_no": cd.get("cert_no") or "-",
             "issue_date": iss_date,
-        })
+        }
+        if is_adv:
+            adv_certs.append(entry)
+        else:
+            basic_certs.append(entry)
 
-    # 4. Shop-Floor Kaizen Activity inside [start_date, end_date]
-    kzn_agg = {}
-    total_k_prop = 0
-    total_k_app = 0
-    approved_set = set(APPROVED_KAIZEN_STATUSES)
-    k_rows = cursor.execute(
-        """SELECT emp_id, UPPER(COALESCE(emp_no, '')) AS emp_no, emp_name,
-                  COALESCE(department_name, line, 'GD') AS dept,
-                  request_date, month_year, UPPER(COALESCE(status, '')) AS status,
-                  COALESCE(points, 0) AS points
-           FROM kaizen_requests"""
-    ).fetchall()
-    for kr in k_rows:
-        kd = dict(kr)
-        eid = kd.get("emp_id")
-        eno = (kd.get("emp_no") or "").strip().upper()
-        matched_emp = emp_by_id.get(eid) or emp_by_no.get(eno) or (emp_by_no.get(eno.zfill(5)) if eno.isdigit() else None)
-        if not matched_emp:
-            continue
-        m_id = matched_emp.get("id")
-        m_eno = str(matched_emp.get("emp_no") or "").strip().upper()
-        if (m_id not in id_set) and (m_eno not in no_set):
-            continue
+    upcoming_batches_list = sorted(
+        [
+            {"batch_name": v["batch_name"], "category": v["category"], "start_date": v["start_date"], "count": len(v["members"])}
+            for v in upcoming_batches_map.values()
+        ],
+        key=lambda x: x["start_date"],
+    )
 
-        req_dt = _parse_date_yyyy_mm_dd(kd.get("request_date"))
-        in_period = bool(req_dt and start_date <= req_dt <= end_date)
-        if not in_period and allow_month_fallback and not req_dt:
-            in_period = _month_year_in_range(kd.get("month_year"), start_date, end_date)
-        if not in_period:
-            continue
-
-        total_k_prop += 1
-        is_app = kd["status"] in approved_set
-        if is_app:
-            total_k_app += 1
-        pts = int(kd.get("points") or 0)
-        entry = kzn_agg.setdefault(m_eno or str(m_id), {
-            "emp_no": matched_emp.get("emp_no") or eno,
-            "name": matched_emp.get("name") or kd.get("emp_name") or "Associate",
-            "working_area": matched_emp.get("working_area") or kd.get("dept") or "GD",
-            "proposed": 0,
-            "approved": 0,
-            "points": 0,
-        })
-        entry["proposed"] += 1
-        if is_app:
-            entry["approved"] += 1
-        entry["points"] += pts
-
-    kaizen_list = sorted(kzn_agg.values(), key=lambda x: (x["points"], x["proposed"]), reverse=True)
-    total_events = len(training_completed) + len(stage_upgrades) + len(certifications) + total_k_prop
+    upcoming_total = len(upcoming_basic_nos | upcoming_adv_nos)
+    total_events = len(basic_trn_period) + len(basic_certs) + len(adv_trn_period) + len(adv_certs) + upcoming_total
 
     return {
-        "training_completed": training_completed,
-        "stage_upgrades": stage_upgrades,
-        "certifications": certifications,
-        "kaizens": kaizen_list,
-        "total_kaizens_proposed": total_k_prop,
-        "total_kaizens_approved": total_k_app,
+        "basics": {
+            "training_completed": sorted(basic_trn_period, key=lambda x: (x["end_date"], x["name"])),
+            "certified": sorted(basic_certs, key=lambda x: (x["issue_date"], x["name"])),
+            "cumulative_trained": len(cum_basic_nos),
+        },
+        "advance": {
+            "training_completed": sorted(adv_trn_period, key=lambda x: (x["end_date"], x["name"])),
+            "certified": sorted(adv_certs, key=lambda x: (x["issue_date"], x["name"])),
+            "cumulative_trained": len(cum_adv_nos),
+        },
+        "upcoming": {
+            "total": upcoming_total,
+            "basics_count": len(upcoming_basic_nos),
+            "advance_count": len(upcoming_adv_nos),
+            "batches": upcoming_batches_list,
+        },
+        "current_month_label": cur_month_label,
         "total_events": total_events,
     }
 
 
 def build_progress_digest_email(recipient, digest_meta, progress):
-    """Formats Sample Email 1 style Plain-Text + HTML Progress Digest covering all 15 stages + Kaizens."""
-    r_name = (recipient.get("name") or "Team Lead").strip()
+    """Builds concise cover email subject, short plain-text body, and attached 2-page PDF filename & bytes."""
+    r_name = (recipient.get("name") or "Manager").strip()
     r_role = (recipient.get("hierarchy_role") or "").strip()
-    is_admin_scope = bool(recipient.get("is_plant_wide"))
     period_label = digest_meta.get("period_label") or ""
-    cadence_label = digest_meta.get("cadence_label") or "Competency Progress Summary"
-    scope_txt = "across TIEI" if is_admin_scope else "for your team"
-
-    trn = progress["training_completed"]
-    stgs = progress["stage_upgrades"]
-    certs = progress["certifications"]
-    kzns = progress["kaizens"]
-    k_prop = progress["total_kaizens_proposed"]
-    k_app = progress["total_kaizens_approved"]
+    cadence_label = digest_meta.get("cadence_label") or "Monthly Competency Progress Report"
+    safe_period = "".join(ch if ch.isalnum() else "_" for ch in period_label).strip("_") or "Report"
+    safe_eno = "".join(ch for ch in str(recipient.get("emp_no") or "") if ch.isalnum()) or "Team"
+    pdf_filename = f"TIEI_TPS_Report_{safe_period}_{safe_eno}.pdf"
 
     subject = f"[TIEI TPS] {cadence_label} — {period_label}"
-
-    lines = [
-        f"Dear {r_name} ({r_role}),",
-        "",
-        f"Here is the TPS competency progress summary {scope_txt} during {period_label}:",
-        "",
-        "Summary Highlights:",
-        f"- Training Completed : {len(trn)} associate(s)",
-        f"- Stage Progressions : {len(stgs)} update(s) across TPS Stages 1-15",
-        f"- Shop-Floor Kaizens : {k_prop} Kaizen(s) by {len(kzns)} associate(s) ({k_app} Approved)",
-        f"- Certifications     : {len(certs)} associate(s)",
-        "",
-    ]
-
-    if trn:
-        lines.append(f"1) Training Completed ({len(trn)} Associates):")
-        for x in trn[:40]:
-            lines.append(f"- #{x['emp_no']} | {x['name']} | {x['working_area']} | {x['category']} ({x['batch_name']})")
-        lines.append("")
-
-    if stgs:
-        lines.append(f"2) Stage Progress Updates ({len(stgs)} Updates across Stages 1-15):")
-        for x in stgs[:40]:
-            rem = f" ({x['remarks']})" if x.get("remarks") else ""
-            lines.append(f"- #{x['emp_no']} | {x['name']} | {x['working_area']} | {x['step_title']} on {x['uploaded_date']}{rem}")
-        lines.append("")
-
-    if certs:
-        lines.append(f"3) Certifications Issued ({len(certs)} Associates):")
-        for x in certs[:40]:
-            lines.append(f"- #{x['emp_no']} | {x['name']} | {x['working_area']} | {x['level_name']} ({x['cert_no']})")
-        lines.append("")
-
-    if kzns:
-        lines.append(f"4) Shop-Floor Kaizen Activity ({len(kzns)} Associates):")
-        for x in kzns[:40]:
-            lines.append(f"- #{x['emp_no']} | {x['name']} | {x['working_area']} | {x['proposed']} Proposed / {x['approved']} Approved ({x['points']} pts)")
-        lines.append("")
-
-    if progress["total_events"] == 0:
-        lines.append("No new progress entries were recorded during this window.")
-        lines.append("")
-
-    lines.extend(["Regards,", "TIEI TPS Competency Portal"])
-    plain_body = "\n".join(lines)
-
-    def _html_section(title, headers, rows_list):
-        if not rows_list:
-            return ""
-        th_html = "".join(
-            f'<th style="padding:7px 10px;text-align:left;background:#F1F5F9;border:1px solid #E2E8F0;font-size:12px;color:#14243A;">{escape(h)}</th>'
-            for h in headers
-        )
-        body_html = "".join(
-            "<tr>" + "".join(
-                f'<td style="padding:6px 10px;border:1px solid #E2E8F0;font-size:12px;color:#334155;">{escape(str(c))}</td>'
-                for c in row
-            ) + "</tr>"
-            for row in rows_list[:40]
-        )
-        return (
-            f'<h4 style="margin:16px 0 6px;font-size:13px;color:#14243A;">{escape(title)}</h4>'
-            f'<table style="width:100%;border-collapse:collapse;margin-bottom:8px;"><thead><tr>{th_html}</tr></thead><tbody>{body_html}</tbody></table>'
-        )
-
-    kpi_html = (
-        '<table style="width:100%;border-collapse:collapse;margin-bottom:14px;"><tr>'
-        f'<td style="padding:10px;border:1px solid #E2E8F0;background:#F8FAFC;text-align:center;"><div style="font-size:18px;font-weight:700;color:#006BB6;">{len(trn)}</div><div style="font-size:11px;color:#64748B;">Training Completed</div></td>'
-        f'<td style="padding:10px;border:1px solid #E2E8F0;background:#F8FAFC;text-align:center;"><div style="font-size:18px;font-weight:700;color:#009D91;">{len(stgs)}</div><div style="font-size:11px;color:#64748B;">Stage Progressions</div></td>'
-        f'<td style="padding:10px;border:1px solid #E2E8F0;background:#F8FAFC;text-align:center;"><div style="font-size:18px;font-weight:700;color:#F58220;">{k_prop} / {k_app}</div><div style="font-size:11px;color:#64748B;">Kaizens (Prop / Appvd)</div></td>'
-        f'<td style="padding:10px;border:1px solid #E2E8F0;background:#F8FAFC;text-align:center;"><div style="font-size:18px;font-weight:700;color:#10B981;">{len(certs)}</div><div style="font-size:11px;color:#64748B;">Certified</div></td>'
-        '</tr></table>'
+    plain_body = (
+        f"Dear {r_name} ({r_role}),\n\n"
+        f"Please find attached the {cadence_label} PDF for {period_label} "
+        f"(covering TPS Basics & TPS Advance summaries, plus upcoming training scheduled for {progress.get('current_month_label')}).\n\n"
+        f"Regards,\nTIEI TPS Coordination Team"
     )
-
-    sec_html = "".join([
-        _html_section(f"1) Training Completed ({len(trn)})", ["Emp ID", "Associate", "Department", "Program / Batch"], [[f"#{x['emp_no']}", x['name'], x['working_area'], f"{x['category']} ({x['batch_name']})"] for x in trn]),
-        _html_section(f"2) Stage Progress Updates Across Stages 1–15 ({len(stgs)})", ["Emp ID", "Associate", "Department", "Stage Updated", "Date"], [[f"#{x['emp_no']}", x['name'], x['working_area'], x['step_title'], x['uploaded_date']] for x in stgs]),
-        _html_section(f"3) Certifications Issued ({len(certs)})", ["Emp ID", "Associate", "Department", "Level", "Cert No"], [[f"#{x['emp_no']}", x['name'], x['working_area'], x['level_name'], x['cert_no']] for x in certs]),
-        _html_section(f"4) Shop-Floor Kaizen Activity ({len(kzns)} Associates)", ["Emp ID", "Associate", "Department", "Proposed / Approved", "Points"], [[f"#{x['emp_no']}", x['name'], x['working_area'], f"{x['proposed']} / {x['approved']}", x['points']] for x in kzns]),
-    ])
-
-    html_body = (
-        '<div style="font-family:Segoe UI,Arial,sans-serif;max-width:680px;margin:0 auto;color:#14243A;">'
-        '<div style="background:#123D65;color:#FFFFFF;padding:14px 20px;border-radius:8px 8px 0 0;">'
-        '<div style="font-size:15px;font-weight:700;">TIEI TPS COMPETENCY PORTAL</div>'
-        f'<div style="font-size:12px;color:#CBD5E1;">{escape(cadence_label)} — {escape(period_label)}</div>'
-        '</div>'
-        '<div style="border:1px solid #E2E8F0;border-top:none;padding:20px;border-radius:0 0 8px 8px;background:#FFFFFF;">'
-        f'<p style="margin:0 0 12px;">Dear <strong>{escape(r_name)}</strong> ({escape(r_role)}),</p>'
-        f'<p style="margin:0 0 14px;color:#334155;">Here is the TPS competency progress summary {escape(scope_txt)} during <strong>{escape(period_label)}</strong>:</p>'
-        f'{kpi_html}{sec_html}'
-        '<p style="margin:14px 0 0;font-size:12px;color:#64748B;">Regards,<br><strong>TIEI TPS Coordination Team</strong></p>'
-        '</div></div>'
-    )
-    return subject, plain_body, html_body
+    pdf_bytes = build_progress_digest_pdf_bytes(recipient, digest_meta, progress)
+    return subject, plain_body, pdf_filename, pdf_bytes
 
 
 def _build_digest_targets(conn, scope):
@@ -519,10 +466,6 @@ def _build_digest_targets(conn, scope):
 
 
 def dispatch_progress_digest(conn, window_cfg, dry_run=False, include_empty=False):
-    """
-    Runs one digest window (`monthly` or `gl_biweekly`) across all target recipients,
-    deduplicating via digest_dispatches unless dry_run=True.
-    """
     cursor = conn.cursor()
     scope = window_cfg["scope"]
     period_key = window_cfg["period_key"]
@@ -587,10 +530,11 @@ def dispatch_progress_digest(conn, window_cfg, dry_run=False, include_empty=Fals
                     _record_dispatch(conn, digest_key, tgt["digest_type"], period_label, eno, "", "SKIPPED_NO_EMAIL", "Missing recipient email")
                 continue
 
-            subj, plain_body, html_body = build_progress_digest_email(tgt, window_cfg, progress)
+            subj, plain_body, pdf_filename, pdf_bytes = build_progress_digest_email(tgt, window_cfg, progress)
             summary_txt = (
-                f"training={len(progress['training_completed'])}, stages={len(progress['stage_upgrades'])}, "
-                f"certs={len(progress['certifications'])}, kaizens={progress['total_kaizens_proposed']}"
+                f"basics_trn={len(progress['basics']['training_completed'])}, basics_cert={len(progress['basics']['certified'])}, "
+                f"adv_trn={len(progress['advance']['training_completed'])}, adv_cert={len(progress['advance']['certified'])}, "
+                f"upcoming={progress['upcoming']['total']}"
             )
 
             if dry_run:
@@ -601,7 +545,8 @@ def dispatch_progress_digest(conn, window_cfg, dry_run=False, include_empty=Fals
                         "role": tgt.get("hierarchy_role"),
                         "email": email_addr,
                         "subject": subj,
-                        "plain_body": plain_body,
+                        "pdf_filename": pdf_filename,
+                        "pdf_bytes": len(pdf_bytes),
                         "events": progress["total_events"],
                     })
                 sent_count += 1
@@ -617,7 +562,7 @@ def dispatch_progress_digest(conn, window_cfg, dry_run=False, include_empty=Fals
             msg["From"] = from_header
             msg["To"] = email_addr
             msg.set_content(plain_body)
-            msg.add_alternative(html_body, subtype="html")
+            msg.add_attachment(pdf_bytes, maintype="application", subtype="pdf", filename=pdf_filename)
             try:
                 server.send_message(msg)
                 sent_count += 1
@@ -656,7 +601,7 @@ def dispatch_progress_digest(conn, window_cfg, dry_run=False, include_empty=Fals
 
 
 def run_due_progress_digests(conn, now=None):
-    """Background callback called periodically; dispatches due Monthly and GL Bi-Weekly progress digests."""
+    """Background callback called periodically; dispatches due Monthly (1st working day) and GL Bi-Weekly PDF digests."""
     if not getattr(config, "PROGRESS_DIGEST_ENABLED", True):
         return []
     windows = get_due_digest_windows(now=now)
