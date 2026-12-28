@@ -1396,7 +1396,7 @@
             </div>
           </div>
 
-          <!-- Row 2: Department-Wise, TL-Wise, Department Scores, Top Points -->
+          <!-- Row 2: Department-Wise Kaizens (left) + TL-Wise Kaizens (right) -->
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div class="ent-card overflow-hidden">
               <div class="bg-[#006BB6] text-white px-4 py-2 text-[13px] font-semibold flex items-center justify-between">
@@ -1419,6 +1419,19 @@
                 <canvas id="propKaizenTlChart"></canvas>
               </div>
             </div>
+          </div>
+
+          <!-- Row 3: Monthly Average Kaizen Points (directly below Department-Wise Kaizens) + Department Scores -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div class="ent-card overflow-hidden">
+              <div class="bg-[#0284C7] text-white px-4 py-2 text-[13px] font-semibold flex items-center justify-between gap-2">
+                <span>Monthly Average Kaizen Points</span>
+                <span class="text-[11px] bg-white/20 px-2 py-0.5 rounded-full">Total Pts ÷ Completed</span>
+              </div>
+              <div class="p-3.5 h-64">
+                <canvas id="propKaizenMonthlyAvgPtsChart"></canvas>
+              </div>
+            </div>
 
             <div class="ent-card overflow-hidden">
               <div class="bg-[#F58220] text-white px-4 py-2 text-[13px] font-semibold flex items-center justify-between gap-2">
@@ -1432,7 +1445,10 @@
                 <canvas id="propKaizenDeptScoreChart"></canvas>
               </div>
             </div>
+          </div>
 
+          <!-- Row 4: Full-width High Value - Top Points -->
+          <div class="grid grid-cols-1 gap-4">
             <div class="ent-card overflow-hidden">
               <div class="bg-[#65A30D] text-white px-4 py-2 text-[13px] font-semibold flex items-center justify-between">
                 <span>High Value - Top Points</span>
@@ -1958,6 +1974,7 @@
                   <th class="py-2.5 px-3 text-center">Kaizens</th>
                   <th class="py-2.5 px-3 text-center">Avg Kaizen Pts</th>
                   <th class="py-2.5 px-3">Cur.Stage</th>
+                  <th class="py-2.5 px-3 text-center">Status</th>
                 </tr>
               </thead>
               <tbody id="skill-matrix-tbody" class="divide-y divide-[#E2E8F0]"></tbody>
@@ -3957,7 +3974,7 @@
       });
     }
 
-    let propKaizenCharts = { monthly: null, dept: null, tl: null, deptScore: null, points: null };
+    let propKaizenCharts = { monthly: null, dept: null, monthlyAvgPts: null, tl: null, deptScore: null, points: null };
     window._lastPropKaizenData = null;
 
     function switchProposalsSubTab(sub) {
@@ -4278,6 +4295,54 @@
               scales: {
                 y: { beginAtZero: true, grace: '12%', ticks: { precision: 0, font: { size: 11 } } },
                 x: { ticks: { font: { size: 9 }, maxRotation: 35 } }
+              }
+            }
+          });
+        }
+
+        // 2b. Monthly Average Kaizen Points (Total Points Earned / Completed Kaizens in same month)
+        const ctxMA = document.getElementById('propKaizenMonthlyAvgPtsChart')?.getContext('2d');
+        if (ctxMA) {
+          if (propKaizenCharts.monthlyAvgPts) propKaizenCharts.monthlyAvgPts.destroy();
+          const avgLabels = data.monthly_avg_points?.labels || [];
+          const avgValues = data.monthly_avg_points?.avg_points || [];
+          const avgTotPts = data.monthly_avg_points?.total_points || [];
+          const avgCompCnt = data.monthly_avg_points?.completed_count || [];
+          propKaizenCharts.monthlyAvgPts = new Chart(ctxMA, {
+            type: 'bar',
+            data: {
+              labels: avgLabels,
+              datasets: [{
+                label: 'Avg Points / Kaizen',
+                data: avgValues,
+                backgroundColor: '#0284C7',
+                hoverBackgroundColor: '#0369A1',
+                borderRadius: 5,
+                maxBarThickness: 44
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              layout: { padding: { top: 22 } },
+              plugins: {
+                legend: { display: false },
+                barTopLabels: { enabled: true },
+                tooltip: {
+                  callbacks: {
+                    label: (ctx) => {
+                      const idx = ctx.dataIndex;
+                      const avg = Number(avgValues[idx] || 0).toFixed(1);
+                      const pts = avgTotPts[idx] || 0;
+                      const cnt = avgCompCnt[idx] || 0;
+                      return `Avg: ${avg} pts (${pts} pts ÷ ${cnt} completed)`;
+                    }
+                  }
+                }
+              },
+              scales: {
+                y: { beginAtZero: true, grace: '14%', ticks: { font: { size: 11 } }, title: { display: true, text: 'Avg Points', font: { size: 10 } } },
+                x: { ticks: { font: { size: 10 }, maxRotation: 35 } }
               }
             }
           });
@@ -5288,7 +5353,7 @@
       const tbody = document.getElementById('skill-matrix-tbody');
       if (!tbody) return;
       const list = (employees || []).filter(e => TPS_ELIGIBLE_ROLES.includes(e.hierarchy_role));
-      if (!list.length) { tbody.innerHTML = '<tr><td colspan="9" class="p-6 text-center text-[#64748B]">No associates found.</td></tr>'; return; }
+      if (!list.length) { tbody.innerHTML = '<tr><td colspan="10" class="p-6 text-center text-[#64748B]">No associates found.</td></tr>'; return; }
 
       const canEditStage = isAdminUser(currentUser);
       const rows = list.slice(0, skillMatrixLimit).map(e => {
@@ -5308,6 +5373,11 @@
         const stgCell = `<div class="flex items-center gap-1.5"><span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold border ${stgCls}">${TPS_STAGE_LABELS[stg] || 'Not Started'}</span>${pdfBadge}${editBtn}</div>`;
         const avgPts = Number(e.avg_kaizen_points || 0).toFixed(1);
         const ptsTip = `${e.total_kaizen_points || 0} total pts / ${e.kaizens_approved || 0} approved`;
+        const pStatus = e.progress_status === 'Delayed' ? 'Delayed' : 'On Track';
+        const pReason = (e.progress_status_reason || (pStatus === 'Delayed' ? 'Deadline missed or overdue submission' : 'All stages on track')).replace(/"/g, '&quot;');
+        const pBadge = pStatus === 'Delayed'
+          ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-50 text-[#DC2626] border border-red-200" title="${pReason}"><span class="w-2 h-2 rounded-full bg-[#DC2626]"></span>Delayed</span>`
+          : `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200" title="${pReason}"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>On Track</span>`;
 
         return `
           <tr class="ent-table-row transition">
@@ -5320,11 +5390,12 @@
             <td class="py-2.5 px-3 text-center font-mono font-semibold">${e.kaizens_approved || 0}</td>
             <td class="py-2.5 px-3 text-center font-mono font-semibold text-[#006BB6]" title="${ptsTip}">${avgPts}</td>
             <td class="py-2.5 px-3">${stgCell}</td>
+            <td class="py-2.5 px-3 text-center">${pBadge}</td>
           </tr>`;
       });
 
       if (list.length > skillMatrixLimit) {
-        rows.push(`<tr><td colspan="9" class="p-3 text-center bg-[#F4F7FA] text-xs"><span class="text-[#64748B] mr-2">Showing ${skillMatrixLimit} of ${list.length}</span><button onclick="skillMatrixLimit += 100; filterSkillMatrix();" class="px-3 py-1 bg-white border border-[#CBD5E1] rounded font-semibold">Load More (+100)</button><button onclick="skillMatrixLimit = ${list.length}; filterSkillMatrix();" class="ml-2 px-3 py-1 bg-[#006BB6] text-white rounded font-semibold">Show All</button></td></tr>`);
+        rows.push(`<tr><td colspan="10" class="p-3 text-center bg-[#F4F7FA] text-xs"><span class="text-[#64748B] mr-2">Showing ${skillMatrixLimit} of ${list.length}</span><button onclick="skillMatrixLimit += 100; filterSkillMatrix();" class="px-3 py-1 bg-white border border-[#CBD5E1] rounded font-semibold">Load More (+100)</button><button onclick="skillMatrixLimit = ${list.length}; filterSkillMatrix();" class="ml-2 px-3 py-1 bg-[#006BB6] text-white rounded font-semibold">Show All</button></td></tr>`);
       }
       tbody.innerHTML = rows.join('');
     }

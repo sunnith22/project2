@@ -27,6 +27,7 @@ from core import (
     is_emp_basic_certified, is_emp_advance_certified,
     TPS_JOURNEY_STAGES, TPS_BASIC_STAGE_MAX, TPS_TOTAL_STAGES,
     get_tps_stage_label, compute_effective_tps_stage, sync_completed_training_stages,
+    compute_basic_stage_deadlines,
     PLANT_MAP_ZONES, map_working_area_to_zone,
     DEPT_GROUPS, map_working_area_to_dept_group,
     get_subordinate_emp_nos, KVP_MASTER, HIERARCHY_CONFIG
@@ -128,30 +129,47 @@ def get_employees():
 
     # Batch enrollment stage fallback map (Stages 1-17)
     enroll_stage_by_eno = {}
+    be_rows_by_eid = {}
+    be_rows_by_eno = {}
     try:
-        be_rows = cursor.execute("SELECT UPPER(COALESCE(emp_no, '')) AS emp_no, COALESCE(category, '') AS category, completion_status FROM batch_enrollments").fetchall()
+        be_rows = cursor.execute("""
+            SELECT be.id AS be_id, be.emp_id, UPPER(COALESCE(be.emp_no, '')) AS emp_no,
+                   COALESCE(be.category, tb.category, '') AS cat,
+                   COALESCE(be.completion_status, '') AS completion_status,
+                   tb.start_date, tb.end_date, COALESCE(tb.status, '') AS batch_status
+            FROM batch_enrollments be
+            LEFT JOIN training_batches tb ON (be.batch_id = tb.id OR be.batch_code = tb.batch_code)
+            WHERE LOWER(COALESCE(be.completion_status, '')) NOT IN ('dropped', 'cancelled')
+        """).fetchall()
         for br in be_rows:
             bd = dict(br)
+            eid_b = bd.get('emp_id')
             eno_b = (bd.get('emp_no') or '').strip().upper()
             st_txt = str(bd.get('completion_status') or '').strip()
-            cat_b = str(bd.get('category') or '').strip()
-            if not eno_b:
-                continue
-            stg = 0
-            m_stg = re.search(r'stage\s*(\d+)', st_txt, re.IGNORECASE)
-            if m_stg:
-                stg = max(1, min(TPS_TOTAL_STAGES, int(m_stg.group(1))))
-            elif st_txt.lower() in ('certified', 'completed'):
-                stg = TPS_TOTAL_STAGES if cat_b == 'TPS Advance' else TPS_BASIC_STAGE_MAX
-            elif 'training completed' in st_txt.lower():
-                stg = 1
-            if stg > enroll_stage_by_eno.get(eno_b, 0):
-                enroll_stage_by_eno[eno_b] = stg
+            cat_b = str(bd.get('cat') or '').strip()
+            if eid_b is not None:
+                be_rows_by_eid.setdefault(int(eid_b), []).append(bd)
+            if eno_b:
+                be_rows_by_eno.setdefault(eno_b, []).append(bd)
+                if eno_b.isdigit():
+                    be_rows_by_eno.setdefault(eno_b.lstrip('0') or '0', []).append(bd)
+                    be_rows_by_eno.setdefault(eno_b.zfill(5), []).append(bd)
+                stg = 0
+                m_stg = re.search(r'stage\s*(\d+)', st_txt, re.IGNORECASE)
+                if m_stg:
+                    stg = max(1, min(TPS_TOTAL_STAGES, int(m_stg.group(1))))
+                elif st_txt.lower() in ('certified', 'completed'):
+                    stg = TPS_TOTAL_STAGES if cat_b == 'TPS Advance' else TPS_BASIC_STAGE_MAX
+                elif 'training completed' in st_txt.lower():
+                    stg = 1
+                if stg > enroll_stage_by_eno.get(eno_b, 0):
+                    enroll_stage_by_eno[eno_b] = stg
     except Exception:
         pass
 
     # Stage proof PDF map by emp_id
     proofs_by_emp = {}
+    proofs_by_emp_stage = {}
     try:
         ev_rows = cursor.execute(
             'SELECT id, emp_id, step_num, step_title, filename, file_url, file_size, uploaded_at, remarks FROM step_evidence ORDER BY id DESC'
@@ -161,9 +179,23 @@ def get_employees():
             eid_p = evd.get('emp_id')
             if eid_p is not None:
                 proofs_by_emp.setdefault(eid_p, []).append(evd)
+                proofs_by_emp_stage.setdefault(eid_p, {}).setdefault(int(evd.get('step_num') or 0), []).append(evd)
     except Exception:
         pass
 
+    # Latest certification issue date per employee for Stage 8 submission check
+    cert_date_by_emp = {}
+    try:
+        cert_rows = cursor.execute('SELECT emp_id, issue_date FROM certifications ORDER BY id DESC').fetchall()
+        for cr in cert_rows:
+            cd = dict(cr)
+            eid_c = cd.get('emp_id')
+            if eid_c is not None and eid_c not in cert_date_by_emp and cd.get('issue_date'):
+                cert_date_by_emp[eid_c] = cd.get('issue_date')
+    except Exception:
+        pass
+
+    today_dt = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
     for e in emps:
         eno = str(e.get('emp_no') or '').strip().upper()
         agg = kzn_by_eid.get(e['id']) or kzn_by_eno.get(eno) or (kzn_by_eno.get(eno.zfill(5)) if eno.isdigit() else None)
@@ -178,10 +210,30 @@ def get_employees():
             e['total_kaizen_points'] = 0
             e['avg_kaizen_points'] = 0.0
 
+        # Gather unique batch enrollment rows for this employee
+        emp_be_raw = list(be_rows_by_eid.get(int(e['id']), []))
+        for eno_key in ({eno, eno.lstrip('0') or '0', eno.zfill(5)} if eno.isdigit() else {eno}):
+            if eno_key:
+                emp_be_raw.extend(be_rows_by_eno.get(eno_key, []))
+        seen_be = set()
+        emp_be_rows = []
+        for br in emp_be_raw:
+            bid_k = br.get('be_id')
+            if bid_k in seen_be:
+                continue
+            seen_be.add(bid_k)
+            emp_be_rows.append(br)
+
         eff_stage = compute_effective_tps_stage(e, enroll_stage=enroll_stage_by_eno.get(eno, 0))
+        dl_info = compute_basic_stage_deadlines(
+            e, eff_stage, emp_be_rows, proofs_by_emp_stage.get(e['id'], {}),
+            cert_issue_date=cert_date_by_emp.get(e['id']), today_dt=today_dt
+        )
         e['tps_stage'] = eff_stage
         e['tps_stage_label'] = get_tps_stage_label(eff_stage)
         e['stage_proofs'] = proofs_by_emp.get(e['id'], [])
+        e['progress_status'] = dl_info['progress_status']
+        e['progress_status_reason'] = dl_info['progress_status_reason']
 
     conn.close()
     return jsonify(emps)

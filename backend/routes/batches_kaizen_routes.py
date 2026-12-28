@@ -1106,6 +1106,8 @@ def get_proposals_kaizen_analytics():
 
     approved_set = set(APPROVED_KAIZEN_STATUSES)
     month_counts = {}
+    month_approved_counts = {}
+    month_approved_points = {}
     month_details = {}
     for r in scoped:
         m = (r.get('month_year') or '').strip()
@@ -1115,9 +1117,11 @@ def get_proposals_kaizen_analytics():
         md = month_details.setdefault(m, {"total": 0, "approved": 0, "total_points": 0, "items": []})
         md["total"] += 1
         st_up = (r.get('status') or 'SUBMITTED').strip().upper()
+        pts_val = int(r.get('points') or 0)
         if st_up in approved_set:
             md["approved"] += 1
-        pts_val = int(r.get('points') or 0)
+            month_approved_counts[m] = month_approved_counts.get(m, 0) + 1
+            month_approved_points[m] = month_approved_points.get(m, 0) + pts_val
         md["total_points"] += pts_val
         md["items"].append({
             "control_no": r.get('control_no') or '-',
@@ -1257,6 +1261,16 @@ def get_proposals_kaizen_analytics():
         "monthly_trend": {
             "labels": sorted_months,
             "counts": [month_counts[m] for m in sorted_months]
+        },
+        "monthly_avg_points": {
+            "labels": sorted_months,
+            "avg_points": [
+                round(month_approved_points.get(m, 0) / month_approved_counts[m], 1)
+                if month_approved_counts.get(m, 0) > 0 else 0.0
+                for m in sorted_months
+            ],
+            "total_points": [month_approved_points.get(m, 0) for m in sorted_months],
+            "completed_count": [month_approved_counts.get(m, 0) for m in sorted_months]
         },
         "monthly_details": month_details,
         "top_points": {
