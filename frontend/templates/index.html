@@ -305,13 +305,6 @@
           <span class="sidebar-label truncate">Dashboard</span>
         </button>
 
-        <button type="button" onclick="showTab('attendance')" id="tab-btn-attendance" title="Attendance" class="tab-btn sidebar-nav-btn hidden w-full items-center space-x-3 px-3 py-2 text-left" style="display:none;">
-          <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/><path d="M9 15l2 2 4-4"/>
-          </svg>
-          <span class="sidebar-label truncate">Attendance</span>
-        </button>
-
         <button type="button" onclick="showTab('nominations')" id="tab-btn-nominations" title="Kaizen Stats" class="tab-btn sidebar-nav-btn w-full flex items-center space-x-3 px-3 py-2 text-left">
           <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h6"/>
@@ -326,6 +319,13 @@
           <span class="sidebar-label truncate">Training Batches</span>
         </button>
 
+        <button type="button" onclick="showTab('attendance')" id="tab-btn-attendance" title="Attendance" class="tab-btn sidebar-nav-btn hidden w-full items-center space-x-3 px-3 py-2 text-left" style="display:none;">
+          <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/><path d="M9 15l2 2 4-4"/>
+          </svg>
+          <span class="sidebar-label truncate">Attendance</span>
+        </button>
+
         <button type="button" onclick="showTab('presentation-board')" id="tab-btn-presentation-board" title="Presentation Board" class="tab-btn sidebar-nav-btn w-full flex items-center space-x-3 px-3 py-2 text-left">
           <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/><path d="M12 16v4"/><path d="M8 12l3-3 2 2 3-3"/>
@@ -333,18 +333,18 @@
           <span class="sidebar-label truncate">Presentation Board</span>
         </button>
 
-        <button type="button" onclick="showTab('skill-matrix')" id="tab-btn-skill-matrix" title="Skill Matrix" class="tab-btn sidebar-nav-btn w-full flex items-center space-x-3 px-3 py-2 text-left">
-          <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>
-          </svg>
-          <span class="sidebar-label truncate">Skill Matrix</span>
-        </button>
-
         <button type="button" onclick="showTab('promotion')" id="tab-btn-promotion" title="TPS Journey Status" class="tab-btn sidebar-nav-btn w-full flex items-center space-x-3 px-3 py-2 text-left">
           <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 3l7 3v5c0 4.8-3 8.8-7 10-4-1.2-7-5.2-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/>
           </svg>
           <span class="sidebar-label truncate">TPS Journey Status</span>
+        </button>
+
+        <button type="button" onclick="showTab('skill-matrix')" id="tab-btn-skill-matrix" title="Skill Matrix" class="tab-btn sidebar-nav-btn w-full flex items-center space-x-3 px-3 py-2 text-left">
+          <svg class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>
+          </svg>
+          <span class="sidebar-label truncate">Skill Matrix</span>
         </button>
 
         <button type="button" onclick="showTab('certificates')" id="tab-btn-certificates" title="Certificates" class="tab-btn sidebar-nav-btn w-full flex items-center space-x-3 px-3 py-2 text-left">
@@ -1553,6 +1553,7 @@
                 <option value="">Loading...</option>
               </select>
             </div>
+            <span id="pb-workflow-badge" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-[#475569] border border-slate-200">Draft</span>
             <span id="pb-save-status" class="text-[11px] font-medium text-[#64748B] px-2"></span>
             <button type="button" onclick="savePresentationBoard()" id="btn-pb-save" class="bg-[#009D91] hover:opacity-90 text-white px-3.5 py-2 rounded-lg text-xs font-semibold transition flex items-center space-x-1.5">
               <i class="fa-solid fa-floppy-disk"></i><span>Save Board</span>
@@ -1562,6 +1563,9 @@
             </button>
           </div>
         </div>
+
+        <!-- TRAINER PENDING REVIEWS BANNER (VISIBLE TO TRAINER / COORDINATOR ONLY) -->
+        <div id="pb-pending-reviews-banner" class="hidden ent-card p-3 border-l-4 border-l-[#F58220] bg-amber-50/60 no-print"></div>
 
         <!-- Workspace Mode Bar -->
         <div class="flex flex-wrap items-center justify-between gap-2 no-print">
@@ -1632,7 +1636,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-2">
               <div>
                 <h3 class="ent-card-title">3.1. Listing of own worksite KOMARIGOTO (Challenges) :-</h3>
-                <p class="text-xs text-[#64748B]">Sno, Worksite Challenges, Category (S/E/Q/P/C), Target vs Actual Condition, Impact &amp; Priority</p>
+                <p class="text-xs text-[#64748B]">Worksite Challenge &amp; Category (S/E/Q/P/C) auto-fill from logged problems. Enter Target, Actual Condition, Impact &amp; Priority manually.</p>
               </div>
               <button type="button" onclick="pbAddChallengeRow()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#006BB6] hover:bg-[#0878CD] text-white">+ Add Challenge Row</button>
             </div>
@@ -1672,7 +1676,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-2">
               <div>
                 <h3 class="ent-card-title">3.2 Worksite Observation (by 21 KVP) &amp; 3.3 Applying TPS on KOMARIGOTO &lt;Probable Countermeasures &amp; Feasibility&gt;</h3>
-                <p class="text-xs text-[#64748B]">Enter challenges manually below. Click KVP numbers (1&ndash;21; hover for description) directly inside each row.</p>
+                <p class="text-xs text-[#64748B]">Challenges &amp; 21 KVP Sheet auto-fill from logged problems. Enter Probable Countermeasures, mark P/O Feasibility, and add reason if not feasible manually.</p>
               </div>
               <button type="button" onclick="pbAddChallengeRow()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#006BB6] hover:bg-[#0878CD] text-white">+ Add Row</button>
             </div>
@@ -1778,7 +1782,10 @@
           <!-- Sheet 7: 3.7-3.9 & 5 Master Trainer Evaluation -->
           <div id="pb-sheet-pane-6" class="hidden ent-card p-4 sm:p-5 space-y-4 text-xs">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-2">
-              <h3 class="ent-card-title">5. Phase-1 &amp; 3.7&ndash;3.9 Jishuken Evaluation by Master Trainer</h3>
+              <div>
+                <h3 class="ent-card-title">5. Phase-1 &amp; 3.7&ndash;3.9 Jishuken Evaluation by Master Trainer</h3>
+                <p id="pb-eval-status-note" class="text-[11px] text-[#64748B] mt-0.5">Trainer completes this final slide and clicks Submit to mark the presentation Completed.</p>
+              </div>
               <span id="pb-eval-lock-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#EBF3FB] text-[#006BB6]">Trainer / Coordinator Editable</span>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1818,6 +1825,12 @@
               <button type="button" id="pb-btn-next-sheet" onclick="pbNextSheet()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-[#006BB6] hover:bg-[#0878CD] text-white">Next Sheet &rarr;</button>
             </div>
             <div class="flex flex-wrap gap-2">
+              <button type="button" id="pb-btn-send-trainer" onclick="sendPresentationToTrainer()" class="hidden px-4 py-2 rounded-lg text-xs font-bold bg-[#F58220] hover:opacity-90 text-white flex items-center space-x-1.5">
+                <i class="fa-solid fa-paper-plane"></i><span>Send to Trainer</span>
+              </button>
+              <button type="button" id="pb-btn-trainer-submit" onclick="trainerSubmitPresentationBoard()" class="hidden px-4 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center space-x-1.5">
+                <i class="fa-solid fa-circle-check"></i><span>Submit Final Evaluation</span>
+              </button>
               <button type="button" onclick="switchPbMode('board')" class="px-4 py-2 rounded-lg text-xs font-bold bg-[#009D91] hover:opacity-90 text-white">
                 Generate Presentation Board &rarr;
               </button>
@@ -2181,6 +2194,35 @@
           <div>
             <label class="block font-semibold text-[#14243A] mb-1">Estimated Savings (₹)</label>
             <input type="number" id="modal-komarigoto-savings" placeholder="0" class="w-full bg-white border border-[#CBD5E1] rounded-lg p-2">
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block font-semibold text-[#14243A] mb-1">Type of Problem <span class="text-[#DC2626]">*</span></label>
+            <select id="modal-komarigoto-type" onchange="updateModalKomarigotoUnits()" required class="w-full bg-white border border-[#CBD5E1] rounded-lg p-2">
+              <option value="Risk Reduction">Risk Reduction</option>
+              <option value="ERGO Reduction">ERGO Reduction</option>
+              <option value="Waste Reduction">Waste Reduction</option>
+              <option value="Cycle Time Reduction">Cycle Time Reduction</option>
+              <option value="Minor Stop Reduction">Minor Stop Reduction</option>
+              <option value="QAN Level Up">QAN Level Up</option>
+              <option value="Cost Reduction">Cost Reduction</option>
+              <option value="HRD">HRD</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-semibold text-[#14243A] mb-1">Units</label>
+            <select id="modal-komarigoto-unit" class="w-full bg-white border border-[#CBD5E1] rounded-lg p-2"></select>
+          </div>
+          <div>
+            <label class="block font-semibold text-[#14243A] mb-1">Category <span class="text-[#DC2626]">*</span></label>
+            <select id="modal-komarigoto-category" required class="w-full bg-white border border-[#CBD5E1] rounded-lg p-2">
+              <option value="S">S (Safety)</option>
+              <option value="E">E (Environment)</option>
+              <option value="Q">Q (Quality)</option>
+              <option value="P" selected>P (Productivity)</option>
+              <option value="C">C (Cost)</option>
+            </select>
           </div>
         </div>
         <div>
@@ -5503,7 +5545,14 @@
     let pbState = {
       targetEmp: null,
       associates: [],
+      pendingReviews: [],
       canEditEval: false,
+      workflowStatus: 'Draft',
+      submittedToTrainerAt: null,
+      submittedToTrainerBy: null,
+      trainerName: null,
+      trainerSubmittedAt: null,
+      trainerSubmittedBy: null,
       board: null,
       mode: 'entry',
       sheet: 1,
@@ -5569,6 +5618,81 @@
         </div>`;
     }
 
+    function updatePbWorkflowUI() {
+      const wf = pbState.workflowStatus || 'Draft';
+      const badge = document.getElementById('pb-workflow-badge');
+      if (badge) {
+        if (wf === 'Completed') {
+          badge.className = 'px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
+          badge.innerText = 'Completed';
+        } else if (wf === 'Pending Trainer Review') {
+          badge.className = 'px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200';
+          badge.innerText = 'Pending Trainer Review';
+        } else {
+          badge.className = 'px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-[#475569] border border-slate-200';
+          badge.innerText = 'Draft';
+        }
+      }
+      const sendBtn = document.getElementById('pb-btn-send-trainer');
+      if (sendBtn) {
+        const showSend = !!pbState.board && wf !== 'Completed' && (pbState.sheet === 5 || pbState.sheet === 6);
+        sendBtn.classList.toggle('hidden', !showSend);
+        sendBtn.innerHTML = wf === 'Pending Trainer Review'
+          ? '<i class="fa-solid fa-paper-plane"></i><span>Resend to Trainer</span>'
+          : '<i class="fa-solid fa-paper-plane"></i><span>Send to Trainer</span>';
+      }
+      const trBtn = document.getElementById('pb-btn-trainer-submit');
+      if (trBtn) {
+        const showTrSubmit = !!pbState.board && pbState.canEditEval && pbState.sheet === 6;
+        trBtn.classList.toggle('hidden', !showTrSubmit);
+        trBtn.innerHTML = wf === 'Completed'
+          ? '<i class="fa-solid fa-circle-check"></i><span>Update &amp; Re-notify Employee</span>'
+          : '<i class="fa-solid fa-circle-check"></i><span>Submit Final Evaluation</span>';
+      }
+      const noteEl = document.getElementById('pb-eval-status-note');
+      if (noteEl) {
+        if (wf === 'Completed') {
+          noteEl.innerText = `Completed by ${pbState.trainerSubmittedBy || 'Trainer'}${pbState.trainerSubmittedAt ? ' on ' + pbState.trainerSubmittedAt : ''}. Employee has been notified.`;
+        } else if (wf === 'Pending Trainer Review') {
+          noteEl.innerText = `Sent to Trainer${pbState.trainerName ? ' (' + pbState.trainerName + ')' : ''}${pbState.submittedToTrainerAt ? ' on ' + pbState.submittedToTrainerAt : ''}. Awaiting Trainer evaluation.`;
+        } else {
+          noteEl.innerText = pbState.canEditEval
+            ? 'Trainer fills this final slide and clicks Submit Final Evaluation to complete and notify the employee.'
+            : 'Complete Steps 1–5 and click "Send to Trainer" to notify your Trainer for final evaluation.';
+        }
+      }
+      const banner = document.getElementById('pb-pending-reviews-banner');
+      if (banner) {
+        const reviews = pbState.pendingReviews || [];
+        if (pbState.canEditEval && reviews.length) {
+          banner.classList.remove('hidden');
+          banner.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="font-semibold text-amber-900">
+                <i class="fa-solid fa-bell mr-1.5 text-[#F58220]"></i>${reviews.length} Presentation Board(s) Pending Trainer Review:
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                ${reviews.map(r => `
+                  <button type="button" onclick="openPbForTrainerReview(${r.emp_id})" class="px-2.5 py-1 rounded-full bg-white hover:bg-amber-100 border border-amber-300 text-amber-900 font-semibold text-[11px] transition">
+                    ${pbEsc(r.emp_name)} (#${pbEsc(r.emp_no)}) &rarr; Review
+                  </button>
+                `).join('')}
+              </div>
+            </div>`;
+        } else {
+          banner.classList.add('hidden');
+          banner.innerHTML = '';
+        }
+      }
+    }
+
+    async function openPbForTrainerReview(empId) {
+      pbState.sheet = 6;
+      await loadPresentationBoardTab(empId);
+      switchPbMode('entry');
+      setPbSheet(6);
+    }
+
     async function loadPresentationBoardTab(empIdOverride = null) {
       if (!currentUser) return;
       if (!kvpData || !kvpData.length) await fetchKVP();
@@ -5589,23 +5713,37 @@
           return;
         }
         pbState.associates = data.associates || [];
+        pbState.pendingReviews = data.pending_trainer_reviews || [];
         pbState.targetEmp = data.target_emp;
         pbState.canEditEval = !!data.can_edit_trainer_eval;
+        pbState.workflowStatus = data.workflow_status || 'Draft';
+        pbState.submittedToTrainerAt = data.submitted_to_trainer_at || null;
+        pbState.submittedToTrainerBy = data.submitted_to_trainer_by || null;
+        pbState.trainerName = data.trainer_name || null;
+        pbState.trainerSubmittedAt = data.trainer_submitted_at || null;
+        pbState.trainerSubmittedBy = data.trainer_submitted_by || null;
         pbState.board = data.board || null;
 
         const sel = document.getElementById('pb-associate-select');
         if (sel) {
           sel.innerHTML = pbState.associates.length
-            ? pbState.associates.map(a => `<option value="${a.id}">${pbEsc(a.name)} (#${pbEsc(a.emp_no)})${a.has_saved_board ? ' [Saved]' : ''}</option>`).join('')
+            ? pbState.associates.map(a => {
+                const tag = a.workflow_status === 'Pending Trainer Review'
+                  ? ' [Pending Review]'
+                  : (a.workflow_status === 'Completed' ? ' [Completed]' : (a.has_saved_board ? ' [Saved]' : ''));
+                return `<option value="${a.id}">${pbEsc(a.name)} (#${pbEsc(a.emp_no)})${tag}</option>`;
+              }).join('')
             : '<option value="">No eligible associates</option>';
           if (pbState.targetEmp?.id) sel.value = String(pbState.targetEmp.id);
         }
         if (statusEl) {
-          statusEl.innerText = data.saved_at ? `Saved: ${data.saved_at}` : 'Draft (not saved yet)';
+          const syncNote = data.synced_new_problems > 0 ? ` • +${data.synced_new_problems} problem(s) synced` : '';
+          statusEl.innerText = (data.saved_at ? `Saved: ${data.saved_at}` : 'Draft (not saved yet)') + syncNote;
         }
         pbHydrateFormInputs();
         setPbSheet(pbState.sheet || 1);
         renderPbTables();
+        updatePbWorkflowUI();
         if (pbState.mode === 'board') renderPbMasterBoard();
         if (pbState.mode === 'deck') renderPbDeck();
       } catch (err) {
@@ -5703,6 +5841,7 @@
       const nextBtn = document.getElementById('pb-btn-next-sheet');
       if (nextBtn) nextBtn.disabled = pbState.sheet >= 6;
       renderPbTables();
+      updatePbWorkflowUI();
     }
     function pbNextSheet() { if (pbState.sheet < 6) setPbSheet(pbState.sheet + 1); }
     function pbPrevSheet() { if (pbState.sheet > 1) setPbSheet(pbState.sheet - 1); }
@@ -5830,7 +5969,7 @@
           return `
             <tr>
               <td class="border border-[#CBD5E1] p-1.5 text-center font-mono font-bold">${fIdx + 1}</td>
-              <td class="border border-[#CBD5E1] p-1.5 text-xs font-medium">${pbEsc(c.countermeasure || c.challenge)}</td>
+              <td class="border border-[#CBD5E1] p-1.5 text-xs font-medium">${pbEsc(c.countermeasure || '(Enter countermeasure in Step 3)')}</td>
               <td class="border border-[#CBD5E1] p-1.5"><input value="${pbEsc(c.cm_impact)}" onchange="pbState.board.challenges[${idx}].cm_impact=this.value" class="w-full border border-[#CBD5E1] rounded px-2 py-1 text-xs" placeholder="Quantified impact"></td>
               <td class="border border-[#CBD5E1] p-1.5 text-center">
                 <select onchange="pbState.board.challenges[${idx}].cm_priority=Number(this.value)" class="border border-[#CBD5E1] rounded px-1.5 py-1 text-xs">
@@ -6260,9 +6399,110 @@
       }
     }
 
+    async function sendPresentationToTrainer() {
+      pbSyncFields();
+      if (!pbState.targetEmp || !pbState.board) return;
+      const btn = document.getElementById('pb-btn-send-trainer');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch('/api/presentation_board/send_to_trainer', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            emp_id: pbState.targetEmp.id,
+            emp_no: pbState.targetEmp.emp_no,
+            viewer_emp_no: currentUser?.emp_no || '',
+            board: pbState.board
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          alert(data.error || 'Failed to send presentation to Trainer.');
+          return;
+        }
+        pbState.workflowStatus = data.workflow_status || 'Pending Trainer Review';
+        pbState.submittedToTrainerAt = data.submitted_to_trainer_at || null;
+        pbState.submittedToTrainerBy = data.submitted_to_trainer_by || null;
+        pbState.trainerName = data.trainer_name || null;
+        const statusEl = document.getElementById('pb-save-status');
+        if (statusEl) statusEl.innerText = `Sent: ${data.saved_at}`;
+        updatePbWorkflowUI();
+        alert(data.message || 'Presentation Board sent to Trainer.');
+        await loadPresentationBoardTab(pbState.targetEmp.id);
+      } catch (err) {
+        alert('Error sending presentation to Trainer.');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function trainerSubmitPresentationBoard() {
+      pbSyncFields();
+      if (!pbState.targetEmp || !pbState.board) return;
+      const btn = document.getElementById('pb-btn-trainer-submit');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch('/api/presentation_board/trainer_submit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            emp_id: pbState.targetEmp.id,
+            emp_no: pbState.targetEmp.emp_no,
+            viewer_emp_no: currentUser?.emp_no || '',
+            viewer_role: currentUser?.hierarchy_role || '',
+            board: pbState.board
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          alert(data.error || 'Failed to submit final evaluation.');
+          return;
+        }
+        pbState.workflowStatus = 'Completed';
+        pbState.trainerSubmittedAt = data.trainer_submitted_at || null;
+        pbState.trainerSubmittedBy = data.trainer_submitted_by || null;
+        const statusEl = document.getElementById('pb-save-status');
+        if (statusEl) statusEl.innerText = `Completed: ${data.saved_at}`;
+        updatePbWorkflowUI();
+        alert(data.message || 'Final evaluation submitted and employee notified.');
+        await loadPresentationBoardTab(pbState.targetEmp.id);
+      } catch (err) {
+        alert('Error submitting final evaluation.');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
     // ==========================================
     // PROBLEM LOG & VISUAL INSIGHTS (BELOW PRESENTATION BOARD)
     // ==========================================
+    const KOMARIGOTO_UNIT_MAP = {
+      'Risk Reduction': ['Level'],
+      'ERGO Reduction': ['Level'],
+      'Waste Reduction': ['KGS', 'LITERS', 'KWH'],
+      'Cycle Time Reduction': ['Seconds'],
+      'Minor Stop Reduction': ['Minutes'],
+      'QAN Level Up': ['Level'],
+      'Cost Reduction': ['Millions'],
+      'HRD': []
+    };
+
+    function updateModalKomarigotoUnits() {
+      const pType = document.getElementById('modal-komarigoto-type')?.value || 'Risk Reduction';
+      const unitSel = document.getElementById('modal-komarigoto-unit');
+      if (!unitSel) return;
+      const opts = KOMARIGOTO_UNIT_MAP[pType] || [];
+      if (!opts.length) {
+        unitSel.innerHTML = '<option value="">No unit (N/A)</option>';
+        unitSel.disabled = true;
+        unitSel.classList.add('bg-slate-100', 'text-[#64748B]');
+      } else {
+        unitSel.disabled = false;
+        unitSel.classList.remove('bg-slate-100', 'text-[#64748B]');
+        unitSel.innerHTML = opts.map(u => `<option value="${pbEsc(u)}">${pbEsc(u)}</option>`).join('');
+      }
+    }
+
     function toggleModalKomarigotoCtrl() {
       const st = document.getElementById('modal-komarigoto-status')?.value;
       const wrap = document.getElementById('modal-komarigoto-ctrl-wrap');
@@ -6280,6 +6520,7 @@
       if (kvpSel && Array.isArray(kvpData) && kvpData.length) {
         kvpSel.innerHTML = kvpData.map(k => `<option value="${k.id}">#${k.id} - ${pbEsc(k.name)} (${pbEsc(k.category)})</option>`).join('');
       }
+      updateModalKomarigotoUnits();
       toggleModalKomarigotoCtrl();
       document.getElementById('add-komarigoto-modal')?.classList.remove('hidden');
     }
@@ -6298,10 +6539,17 @@
         if (errEl) { errEl.innerText = 'Please enter the Kaizen Control Number to mark as Completed.'; errEl.classList.remove('hidden'); }
         return;
       }
+      const empIdVal = document.getElementById('modal-komarigoto-emp').value;
+      const problemType = document.getElementById('modal-komarigoto-type')?.value || '';
+      const unitVal = document.getElementById('modal-komarigoto-unit')?.disabled ? '' : (document.getElementById('modal-komarigoto-unit')?.value || '');
+      const catVal = document.getElementById('modal-komarigoto-category')?.value || 'P';
       const res = await fetch('/api/komarigoto', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          emp_id: document.getElementById('modal-komarigoto-emp').value,
+          emp_id: empIdVal,
+          problem_type: problemType,
+          unit: unitVal,
+          category: catVal,
           challenge: `[${document.getElementById('modal-komarigoto-machine').value.trim()}] ${document.getElementById('modal-komarigoto-problem').value.trim()}`,
           impact: document.getElementById('modal-komarigoto-savings').value || '0',
           viewpoints_21: document.getElementById('modal-komarigoto-kvp').value,
@@ -6317,7 +6565,12 @@
       }
       closeAddKomarigotoModal();
       document.getElementById('komarigoto-form')?.reset();
+      updateModalKomarigotoUnits();
       fetchKomarigoto();
+      // Auto-refresh Presentation Board if currently viewing this associate
+      if (pbState.targetEmp && String(pbState.targetEmp.id) === String(empIdVal)) {
+        loadPresentationBoardTab(empIdVal);
+      }
       fetchStats(currentUser?.emp_no || 'TPS001');
     }
 
@@ -6439,6 +6692,11 @@
                 <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${stBadge}">${escapeKaizenHtml(normSt)}</span>
               </div>
               <div class="text-[11px] text-[#64748B] mt-0.5">${escapeKaizenHtml(k.working_area || 'Plant')}${k.kaizen_control_no ? ` &bull; <span class="font-mono text-[#006BB6]">Kaizen: ${escapeKaizenHtml(k.kaizen_control_no)}</span>` : ''}</div>
+              <div class="flex flex-wrap gap-1 mt-1.5">
+                ${k.category ? `<span class="px-1.5 py-0.5 rounded bg-[#006BB6]/10 text-[#006BB6] text-[10px] font-bold">Cat: ${escapeKaizenHtml(k.category)}</span>` : ''}
+                ${k.problem_type ? `<span class="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 border border-violet-200 text-[10px] font-semibold">${escapeKaizenHtml(k.problem_type)}</span>` : ''}
+                ${k.unit ? `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-[#334155] border border-slate-200 text-[10px] font-semibold">${escapeKaizenHtml(k.unit)}</span>` : ''}
+              </div>
               <div class="text-xs font-semibold text-[#14243A] mt-2">${escapeKaizenHtml(k.challenge || '-')}</div>
               ${k.countermeasures ? `<div class="text-[11px] text-[#475569] mt-1 bg-[#F8FAFC] p-2 rounded border border-[#E2E8F0]"><b>Countermeasure:</b> ${escapeKaizenHtml(k.countermeasures)}</div>` : ''}
             </div>

@@ -19,7 +19,7 @@ from kaizen_sync import (
     fetch_and_sync_kaizens_from_api,
     APPROVED_KAIZEN_STATUSES
 )
-from mailer import send_batch_schedule_emails
+from mailer import send_batch_schedule_emails, send_presentation_board_email
 from digest_mailer import get_due_digest_windows, dispatch_progress_digest, _prev_month_bounds
 from pptx_exporter import build_presentation_pptx_bytes
 from core import (
@@ -77,6 +77,19 @@ def _batch_filter_clause(cursor, identifier, prefix=''):
     return f"UPPER({prefix}batch_code) = ?", [s.upper()]
 
 
+PROBLEM_TYPE_UNITS = {
+    "Risk Reduction": ["Level"],
+    "ERGO Reduction": ["Level"],
+    "Waste Reduction": ["KGS", "LITERS", "KWH"],
+    "Cycle Time Reduction": ["Seconds"],
+    "Minor Stop Reduction": ["Minutes"],
+    "QAN Level Up": ["Level"],
+    "Cost Reduction": ["Millions"],
+    "HRD": [],
+}
+VALID_SEQPC_CATEGORIES = ("S", "E", "Q", "P", "C")
+
+
 @batches_kaizen_bp.route('/api/komarigoto', methods=['GET', 'POST'])
 def add_komarigoto():
     if request.method == 'GET':
@@ -132,7 +145,21 @@ def add_komarigoto():
     data = request.get_json(silent=True) or {}
     emp_id = data.get('emp_id')
     challenge = data.get('challenge')
-    category = data.get('category', 'P')
+    problem_type = str(data.get('problem_type') or '').strip()
+    if problem_type and problem_type not in PROBLEM_TYPE_UNITS:
+        return jsonify({"error": f"Invalid Type of Problem: '{problem_type}'."}), 400
+    unit = str(data.get('unit') or '').strip()
+    if problem_type:
+        allowed_units = PROBLEM_TYPE_UNITS[problem_type]
+        if not allowed_units:
+            unit = ''
+        elif unit and unit not in allowed_units:
+            return jsonify({"error": f"Invalid unit '{unit}' for {problem_type}. Allowed: {', '.join(allowed_units)}."}), 400
+        elif not unit and len(allowed_units) == 1:
+            unit = allowed_units[0]
+    category = str(data.get('category') or 'P').strip().upper()
+    if category not in VALID_SEQPC_CATEGORIES:
+        category = 'P'
     current_cond = data.get('current_condition', '')
     target_cond = data.get('target_condition', '')
     impact = data.get('impact', '')
@@ -167,10 +194,10 @@ def add_komarigoto():
 
     cursor.execute('''
         INSERT INTO komarigoto (
-            emp_id, challenge, category, current_condition, target_condition,
+            emp_id, challenge, problem_type, unit, category, current_condition, target_condition,
             impact, priority, viewpoints_21, countermeasures, feasibility, unfeasible_reason, status, kaizen_control_no
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ''', (emp_id, challenge, category, current_cond, target_cond, impact, priority, viewpoints, countermeasures, feasibility, unfeasible_reason, status, kaizen_ctrl or None))
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ''', (emp_id, challenge, problem_type or None, unit or None, category, current_cond, target_cond, impact, priority, viewpoints, countermeasures, feasibility, unfeasible_reason, status, kaizen_ctrl or None))
 
     cursor.execute('UPDATE employees SET assignment_status = 2 WHERE id = ? AND assignment_status < 2', (emp_id,))
     conn.commit()
@@ -1539,6 +1566,147 @@ def run_progress_digest_endpoint():
     return jsonify({"success": True, "results": results})
 
 
+def _parse_kvp_nums(vp_raw):
+    kvp_nums = []
+    for token in str(vp_raw or '').replace('#', ' ').replace(',', ' ').split():
+        if token.isdigit() and 1 <= int(token) <= 21 and int(token) not in kvp_nums:
+            kvp_nums.append(int(token))
+    return sorted(kvp_nums)
+
+
+def _komarigoto_to_challenge_row(kd, sno):
+    """Maps a logged komarigoto record into a Presentation Board row (autofilling only Challenge, Category, and 21 KVP)."""
+    cat_str = str(kd.get('category') or '').strip().upper()
+    return {
+        "sno": sno,
+        "komarigoto_id": kd.get('id'),
+        "challenge": kd.get('challenge') or '',
+        "challenge_33": kd.get('challenge') or '',
+        "cat": {k: (k == cat_str) for k in ("S", "E", "Q", "P", "C")},
+        "target": "",
+        "actual": "",
+        "impact": "",
+        "priority": sno,
+        "kvps": _parse_kvp_nums(kd.get('viewpoints_21')),
+        "countermeasure": "",
+        "feasible_p": False,
+        "feasible_o": False,
+        "unfeasible_reason": "",
+        "cm_impact": "",
+        "cm_priority": 1,
+        "timeline": {},
+        "remarks": "",
+    }
+
+
+def _resolve_board_trainer(cursor, emp_id):
+    """Resolves the trainer employee (name, emp_no, email) for an associate's presentation board."""
+    batch_row = cursor.execute('''
+        SELECT tb.batch_code, tb.batch_name, tb.category, tb.start_date, tb.end_date, tb.trainer_name
+        FROM batch_enrollments be
+        LEFT JOIN training_batches tb ON (be.batch_id = tb.id OR be.batch_code = tb.batch_code)
+        WHERE be.emp_id = ?
+        ORDER BY be.id DESC LIMIT 1
+    ''', (emp_id,)).fetchone()
+    b_dict = dict(batch_row) if batch_row else {}
+    batch_info = (
+        f"{b_dict.get('batch_code') or ''} — {b_dict.get('batch_name') or b_dict.get('category') or 'TPS Program'}"
+        if b_dict else "TPS Program"
+    )
+    trainer_name_raw = str(b_dict.get('trainer_name') or '').strip()
+    if trainer_name_raw:
+        tr_row = cursor.execute(
+            "SELECT emp_no, name, email FROM employees WHERE UPPER(TRIM(name)) = ? OR UPPER(TRIM(emp_no)) = ? LIMIT 1",
+            (trainer_name_raw.upper(), trainer_name_raw.upper())
+        ).fetchone()
+        if not tr_row:
+            tr_row = cursor.execute(
+                "SELECT emp_no, name, email FROM employees WHERE UPPER(name) LIKE ? AND email IS NOT NULL AND email != '' LIMIT 1",
+                (f"%{trainer_name_raw.upper()}%",)
+            ).fetchone()
+        if tr_row:
+            td = dict(tr_row)
+            return td.get('emp_no') or '', td.get('name') or trainer_name_raw, str(td.get('email') or '').strip(), batch_info
+
+    # Fallback: pick first TRAINER / TPS_COORDINATOR / TPS_OFFICE with a valid email
+    admin_ph = ','.join(['?'] * len(ADMIN_ROLES))
+    fallback = cursor.execute(
+        f"SELECT emp_no, name, email FROM employees WHERE UPPER(hierarchy_role) IN ({admin_ph}) AND email IS NOT NULL AND email != '' ORDER BY CASE WHEN UPPER(hierarchy_role)='TRAINER' THEN 0 ELSE 1 END, id ASC LIMIT 1",
+        list(ADMIN_ROLES)
+    ).fetchone()
+    if fallback:
+        fd = dict(fallback)
+        return fd.get('emp_no') or '', fd.get('name') or 'TPS Trainer', str(fd.get('email') or '').strip(), batch_info
+
+    # Last fallback: admin emp_nos
+    eno_ph = ','.join(['?'] * len(ADMIN_EMP_NOS))
+    fb2 = cursor.execute(
+        f"SELECT emp_no, name, email FROM employees WHERE UPPER(emp_no) IN ({eno_ph}) AND email IS NOT NULL AND email != '' LIMIT 1",
+        list(ADMIN_EMP_NOS)
+    ).fetchone()
+    if fb2:
+        fd2 = dict(fb2)
+        return fd2.get('emp_no') or '', fd2.get('name') or 'TPS Trainer', str(fd2.get('email') or '').strip(), batch_info
+
+    return '', trainer_name_raw or 'TPS Trainer', '', batch_info
+
+
+def _merge_logged_problems_into_board(cursor, emp_id, board_obj):
+    """
+    Merges newly logged komarigoto records into an existing saved board without overwriting
+    existing manual entries. Autofills only:
+      - Step 2 (3.1): challenge, category (S/E/Q/P/C)
+      - Step 3 (3.2 & 3.3): challenge_33, kvps
+    Returns (board_obj, synced_new_count).
+    """
+    k_rows = [dict(r) for r in cursor.execute('SELECT * FROM komarigoto WHERE emp_id = ? ORDER BY id ASC', (emp_id,)).fetchall()]
+    challenges = board_obj.get('challenges')
+    if not isinstance(challenges, list):
+        challenges = []
+
+    if not k_rows:
+        if not challenges:
+            challenges.append(_komarigoto_to_challenge_row({}, 1))
+        board_obj['challenges'] = challenges
+        return board_obj, 0
+
+    existing_kom_ids = {c.get('komarigoto_id') for c in challenges if c.get('komarigoto_id') is not None}
+    existing_texts = {str(c.get('challenge') or '').strip().lower() for c in challenges if str(c.get('challenge') or '').strip()}
+    # Drop a single blank placeholder row if real logged problems exist
+    if len(challenges) == 1 and not str(challenges[0].get('challenge') or '').strip() and not str(challenges[0].get('challenge_33') or '').strip() and not str(challenges[0].get('countermeasure') or '').strip():
+        challenges = []
+
+    synced_new = 0
+    for kd in k_rows:
+        kid = kd.get('id')
+        ch_txt = str(kd.get('challenge') or '').strip()
+        if kid in existing_kom_ids:
+            continue
+        if ch_txt and ch_txt.lower() in existing_texts:
+            # Attach komarigoto_id and backfill blank challenge_33 / kvps without overwriting manual edits
+            for c in challenges:
+                if str(c.get('challenge') or '').strip().lower() == ch_txt.lower():
+                    c['komarigoto_id'] = kid
+                    if not str(c.get('challenge_33') or '').strip():
+                        c['challenge_33'] = kd.get('challenge') or ''
+                    if not (c.get('kvps') or []):
+                        c['kvps'] = _parse_kvp_nums(kd.get('viewpoints_21'))
+                    existing_kom_ids.add(kid)
+                    break
+            continue
+        challenges.append(_komarigoto_to_challenge_row(kd, len(challenges) + 1))
+        existing_kom_ids.add(kid)
+        if ch_txt:
+            existing_texts.add(ch_txt.lower())
+        synced_new += 1
+
+    # Ensure existing rows have numeric sequential sno
+    for idx, c in enumerate(challenges):
+        c['sno'] = idx + 1
+    board_obj['challenges'] = challenges
+    return board_obj, synced_new
+
+
 def _build_default_presentation_board(cursor, emp_row):
     """Creates a pre-filled Action Learning Board payload from batch & komarigoto history."""
     emp = dict(emp_row)
@@ -1567,54 +1735,9 @@ def _build_default_presentation_board(cursor, emp_row):
     )
 
     k_rows = cursor.execute('SELECT * FROM komarigoto WHERE emp_id = ? ORDER BY id ASC', (emp_id,)).fetchall()
-    challenges = []
-    for idx, kr in enumerate(k_rows):
-        kd = dict(kr)
-        cat_str = str(kd.get('category') or 'P').upper()
-        kvp_nums = []
-        vp_raw = str(kd.get('viewpoints_21') or '')
-        for token in vp_raw.replace('#', ' ').replace(',', ' ').split():
-            if token.isdigit() and 1 <= int(token) <= 21 and int(token) not in kvp_nums:
-                kvp_nums.append(int(token))
-        feas_str = str(kd.get('feasibility') or 'Feasible').lower()
-        is_feas = feas_str != 'unfeasible'
-        challenges.append({
-            "sno": idx + 1,
-            "challenge": kd.get('challenge') or '',
-            "cat": {k: (k in cat_str) for k in ("S", "E", "Q", "P", "C")},
-            "target": f"Target: {kd.get('target_condition') or ''}".strip(),
-            "actual": f"Actual: {kd.get('current_condition') or ''}".strip(),
-            "impact": kd.get('impact') or '',
-            "priority": int(kd.get('priority') or (idx + 1)),
-            "kvps": sorted(kvp_nums),
-            "countermeasure": kd.get('countermeasures') or '',
-            "feasible_p": is_feas,
-            "feasible_o": False,
-            "unfeasible_reason": kd.get('unfeasible_reason') or '',
-            "cm_impact": kd.get('impact') or '',
-            "cm_priority": 1,
-            "timeline": {},
-            "remarks": kd.get('status') or '',
-        })
+    challenges = [_komarigoto_to_challenge_row(dict(kr), idx + 1) for idx, kr in enumerate(k_rows)]
     if not challenges:
-        challenges.append({
-            "sno": 1,
-            "challenge": "",
-            "cat": {"S": False, "E": False, "Q": False, "P": True, "C": False},
-            "target": "Target: ",
-            "actual": "Actual: ",
-            "impact": "",
-            "priority": 1,
-            "kvps": [],
-            "countermeasure": "",
-            "feasible_p": True,
-            "feasible_o": False,
-            "unfeasible_reason": "",
-            "cm_impact": "",
-            "cm_priority": 1,
-            "timeline": {},
-            "remarks": "",
-        })
+        challenges.append(_komarigoto_to_challenge_row({}, 1))
 
     return {
         "training_associate": f"{emp_name} (#{emp_no}) — {role}{', ' + area if area else ''}",
@@ -1674,12 +1797,23 @@ def manage_presentation_board():
             assoc_rows = []
         associates = [dict(r) for r in assoc_rows]
 
-        saved_emp_ids = {
-            r['emp_id'] if isinstance(r, dict) else r[0]
-            for r in cursor.execute("SELECT emp_id FROM presentation_boards").fetchall()
-        }
+        pb_meta_rows = cursor.execute(
+            "SELECT emp_id, emp_no, emp_name, COALESCE(workflow_status, 'Draft') AS workflow_status, submitted_to_trainer_at FROM presentation_boards"
+        ).fetchall()
+        pb_meta_by_eid = {dict(r)['emp_id']: dict(r) for r in pb_meta_rows}
+        pending_trainer_reviews = []
         for a in associates:
-            a['has_saved_board'] = a['id'] in saved_emp_ids
+            pm = pb_meta_by_eid.get(a['id'])
+            a['has_saved_board'] = pm is not None
+            a['workflow_status'] = pm.get('workflow_status', 'Draft') if pm else 'Draft'
+            if is_admin and pm and pm.get('workflow_status') == 'Pending Trainer Review':
+                pending_trainer_reviews.append({
+                    "emp_id": a['id'],
+                    "emp_no": a['emp_no'],
+                    "emp_name": a['name'],
+                    "working_area": a.get('working_area') or '',
+                    "submitted_at": pm.get('submitted_to_trainer_at') or '',
+                })
 
         target_row = None
         if target_emp_id and str(target_emp_id).isdigit():
@@ -1719,10 +1853,24 @@ def manage_presentation_board():
 
         saved_at = None
         updated_by = None
+        workflow_status = 'Draft'
+        submitted_to_trainer_at = None
+        submitted_to_trainer_by = None
+        trainer_name = None
+        trainer_submitted_at = None
+        trainer_submitted_by = None
+        synced_new_count = 0
+
         if pb_row:
             pb = dict(pb_row)
             saved_at = pb.get('updated_at')
             updated_by = pb.get('updated_by')
+            workflow_status = pb.get('workflow_status') or 'Draft'
+            submitted_to_trainer_at = pb.get('submitted_to_trainer_at')
+            submitted_to_trainer_by = pb.get('submitted_to_trainer_by')
+            trainer_name = pb.get('trainer_name')
+            trainer_submitted_at = pb.get('trainer_submitted_at')
+            trainer_submitted_by = pb.get('trainer_submitted_by')
             try:
                 board_obj = json.loads(pb.get('board_json') or '{}')
             except Exception:
@@ -1731,6 +1879,7 @@ def manage_presentation_board():
             for k, v in default_obj.items():
                 if k not in board_obj or board_obj[k] is None:
                     board_obj[k] = v
+            board_obj, synced_new_count = _merge_logged_problems_into_board(cursor, target_row['id'], board_obj)
         else:
             board_obj = _build_default_presentation_board(cursor, target_row)
 
@@ -1745,8 +1894,16 @@ def manage_presentation_board():
                 "working_area": target_row.get('working_area'),
             },
             "associates": associates,
+            "pending_trainer_reviews": pending_trainer_reviews,
             "can_edit_associate_sheets": True,
             "can_edit_trainer_eval": is_admin,
+            "workflow_status": workflow_status,
+            "submitted_to_trainer_at": submitted_to_trainer_at,
+            "submitted_to_trainer_by": submitted_to_trainer_by,
+            "trainer_name": trainer_name,
+            "trainer_submitted_at": trainer_submitted_at,
+            "trainer_submitted_by": trainer_submitted_by,
+            "synced_new_problems": synced_new_count,
             "saved_at": saved_at,
             "updated_by": updated_by,
             "board": board_obj,
@@ -1825,6 +1982,198 @@ def manage_presentation_board():
     conn.commit()
     conn.close()
     return jsonify({"success": True, "saved_at": now_str, "updated_by": updater})
+
+
+@batches_kaizen_bp.route('/api/presentation_board/send_to_trainer', methods=['POST'])
+def send_presentation_board_to_trainer():
+    data = request.get_json(silent=True) or {}
+    viewer_no = str(data.get('viewer_emp_no') or request.headers.get('X-User-Emp-No') or '').strip()
+    target_emp_id = data.get('emp_id')
+    target_emp_no = str(data.get('emp_no') or '').strip()
+    board_payload = data.get('board')
+
+    conn = get_db()
+    ensure_app_schema(conn)
+    cursor = conn.cursor()
+
+    viewer_row = None
+    if viewer_no:
+        vr = cursor.execute('SELECT * FROM employees WHERE UPPER(emp_no) = ?', (viewer_no.upper(),)).fetchone()
+        viewer_row = dict(vr) if vr else None
+    is_admin = is_tps_admin_user(viewer_row.get('hierarchy_role') if viewer_row else None, viewer_no)
+
+    tr = None
+    if target_emp_id and str(target_emp_id).isdigit():
+        tr = cursor.execute('SELECT * FROM employees WHERE id = ?', (int(target_emp_id),)).fetchone()
+    elif target_emp_no:
+        tr = cursor.execute('SELECT * FROM employees WHERE UPPER(emp_no) = ?', (target_emp_no.upper(),)).fetchone()
+    if not tr:
+        conn.close()
+        return jsonify({"success": False, "error": "Target employee not found."}), 404
+    target_row = dict(tr)
+
+    if not is_admin:
+        if not viewer_row:
+            conn.close()
+            return jsonify({"success": False, "error": "Authentication required."}), 403
+        allowed_set = {viewer_row['emp_no']} | set(get_subordinate_emp_nos(cursor, viewer_row['emp_no']))
+        if target_row['emp_no'] not in allowed_set:
+            conn.close()
+            return jsonify({"success": False, "error": "Access Denied."}), 403
+
+    existing = cursor.execute('SELECT * FROM presentation_boards WHERE emp_id = ?', (target_row['id'],)).fetchone()
+    if not isinstance(board_payload, dict):
+        if existing:
+            try:
+                board_payload = json.loads(dict(existing).get('board_json') or '{}')
+            except Exception:
+                board_payload = {}
+        else:
+            board_payload = _build_default_presentation_board(cursor, target_row)
+
+    # Preserve trainer eval fields when submitted by non-admin
+    if not is_admin and existing:
+        try:
+            prev_eval = json.loads(dict(existing).get('board_json') or '{}')
+        except Exception:
+            prev_eval = {}
+        for ef in ('eval_3m', 'eval_kvp', 'eval_37', 'eval_38', 'eval_39'):
+            board_payload[ef] = prev_eval.get(ef, '')
+
+    trainer_emp_no, trainer_name, trainer_email, batch_info = _resolve_board_trainer(cursor, target_row['id'])
+    now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    actor = f"{viewer_row['name']} (#{viewer_row['emp_no']})" if viewer_row else (viewer_no or target_row['emp_no'])
+    board_str = json.dumps(board_payload, ensure_ascii=False)
+
+    if existing:
+        cursor.execute('''
+            UPDATE presentation_boards
+            SET emp_no = ?, emp_name = ?, board_json = ?,
+                workflow_status = 'Pending Trainer Review',
+                submitted_to_trainer_at = ?, submitted_to_trainer_by = ?,
+                trainer_emp_no = ?, trainer_name = ?,
+                updated_by = ?, updated_at = ?
+            WHERE emp_id = ?
+        ''', (target_row['emp_no'], target_row['name'], board_str, now_str, actor, trainer_emp_no, trainer_name, actor, now_str, target_row['id']))
+    else:
+        cursor.execute('''
+            INSERT INTO presentation_boards (
+                emp_id, emp_no, emp_name, board_json,
+                workflow_status, submitted_to_trainer_at, submitted_to_trainer_by,
+                trainer_emp_no, trainer_name,
+                updated_by, updated_at, created_at
+            ) VALUES (?, ?, ?, ?, 'Pending Trainer Review', ?, ?, ?, ?, ?, ?, ?)
+        ''', (target_row['id'], target_row['emp_no'], target_row['name'], board_str, now_str, actor, trainer_emp_no, trainer_name, actor, now_str, now_str))
+
+    conn.commit()
+    mail_result = send_presentation_board_email(
+        conn,
+        target_row,
+        mail_type="submitted_to_trainer",
+        recipient_email=trainer_email,
+        recipient_name=trainer_name,
+        actor_name=actor,
+        batch_info=batch_info,
+    )
+    conn.close()
+    return jsonify({
+        "success": True,
+        "workflow_status": "Pending Trainer Review",
+        "submitted_to_trainer_at": now_str,
+        "submitted_to_trainer_by": actor,
+        "trainer_name": trainer_name,
+        "saved_at": now_str,
+        "email_result": mail_result,
+        "message": f"Sent to Trainer ({trainer_name}). {mail_result.get('message', '')}".strip(),
+    })
+
+
+@batches_kaizen_bp.route('/api/presentation_board/trainer_submit', methods=['POST'])
+def trainer_submit_presentation_board():
+    data = request.get_json(silent=True) or {}
+    viewer_no = str(data.get('viewer_emp_no') or request.headers.get('X-User-Emp-No') or '').strip()
+    viewer_role = str(data.get('viewer_role') or request.headers.get('X-User-Role') or '').strip()
+    target_emp_id = data.get('emp_id')
+    target_emp_no = str(data.get('emp_no') or '').strip()
+    board_payload = data.get('board')
+
+    conn = get_db()
+    ensure_app_schema(conn)
+    cursor = conn.cursor()
+
+    viewer_row = None
+    if viewer_no:
+        vr = cursor.execute('SELECT * FROM employees WHERE UPPER(emp_no) = ?', (viewer_no.upper(),)).fetchone()
+        viewer_row = dict(vr) if vr else None
+    effective_role = (viewer_row.get('hierarchy_role') if viewer_row else None) or viewer_role
+    if not is_tps_admin_user(effective_role, viewer_no):
+        conn.close()
+        return jsonify({"success": False, "error": "Only a Trainer or TPS Coordinator can submit the final evaluation slide."}), 403
+
+    tr = None
+    if target_emp_id and str(target_emp_id).isdigit():
+        tr = cursor.execute('SELECT * FROM employees WHERE id = ?', (int(target_emp_id),)).fetchone()
+    elif target_emp_no:
+        tr = cursor.execute('SELECT * FROM employees WHERE UPPER(emp_no) = ?', (target_emp_no.upper(),)).fetchone()
+    if not tr:
+        conn.close()
+        return jsonify({"success": False, "error": "Target employee not found."}), 404
+    target_row = dict(tr)
+
+    existing = cursor.execute('SELECT * FROM presentation_boards WHERE emp_id = ?', (target_row['id'],)).fetchone()
+    if not isinstance(board_payload, dict):
+        if existing:
+            try:
+                board_payload = json.loads(dict(existing).get('board_json') or '{}')
+            except Exception:
+                board_payload = {}
+        else:
+            board_payload = _build_default_presentation_board(cursor, target_row)
+
+    now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    actor = f"{viewer_row['name']} (#{viewer_row['emp_no']})" if viewer_row else (viewer_no or 'TPS Trainer')
+    board_str = json.dumps(board_payload, ensure_ascii=False)
+
+    if existing:
+        cursor.execute('''
+            UPDATE presentation_boards
+            SET emp_no = ?, emp_name = ?, board_json = ?,
+                workflow_status = 'Completed',
+                trainer_submitted_at = ?, trainer_submitted_by = ?,
+                updated_by = ?, updated_at = ?
+            WHERE emp_id = ?
+        ''', (target_row['emp_no'], target_row['name'], board_str, now_str, actor, actor, now_str, target_row['id']))
+    else:
+        cursor.execute('''
+            INSERT INTO presentation_boards (
+                emp_id, emp_no, emp_name, board_json,
+                workflow_status, trainer_submitted_at, trainer_submitted_by,
+                updated_by, updated_at, created_at
+            ) VALUES (?, ?, ?, ?, 'Completed', ?, ?, ?, ?, ?)
+        ''', (target_row['id'], target_row['emp_no'], target_row['name'], board_str, now_str, actor, actor, now_str, now_str))
+
+    _, _, _, batch_info = _resolve_board_trainer(cursor, target_row['id'])
+    conn.commit()
+    mail_result = send_presentation_board_email(
+        conn,
+        target_row,
+        mail_type="trainer_completed",
+        recipient_email=str(target_row.get('email') or '').strip(),
+        recipient_name=target_row.get('name') or 'Associate',
+        actor_name=actor,
+        batch_info=batch_info,
+        eval_overall=str(board_payload.get('eval_39') or '').strip(),
+    )
+    conn.close()
+    return jsonify({
+        "success": True,
+        "workflow_status": "Completed",
+        "trainer_submitted_at": now_str,
+        "trainer_submitted_by": actor,
+        "saved_at": now_str,
+        "email_result": mail_result,
+        "message": f"Final evaluation submitted and presentation marked Completed. {mail_result.get('message', '')}".strip(),
+    })
 
 
 @batches_kaizen_bp.route('/api/presentation_board/export_pptx', methods=['POST'])

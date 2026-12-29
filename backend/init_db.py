@@ -104,6 +104,8 @@ def ensure_tables(conn):
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         emp_id INTEGER,
         challenge TEXT,
+        problem_type TEXT,
+        unit TEXT,
         category TEXT,
         current_condition TEXT,
         target_condition TEXT,
@@ -114,6 +116,7 @@ def ensure_tables(conn):
         feasibility TEXT,
         unfeasible_reason TEXT,
         status TEXT,
+        kaizen_control_no TEXT,
         FOREIGN KEY (emp_id) REFERENCES employees (id) ON DELETE CASCADE
     )
     ''')
@@ -243,6 +246,13 @@ def ensure_tables(conn):
         emp_no TEXT,
         emp_name TEXT,
         board_json TEXT,
+        workflow_status TEXT DEFAULT 'Draft',
+        submitted_to_trainer_at TEXT,
+        submitted_to_trainer_by TEXT,
+        trainer_emp_no TEXT,
+        trainer_name TEXT,
+        trainer_submitted_at TEXT,
+        trainer_submitted_by TEXT,
         updated_by TEXT,
         updated_at TEXT,
         created_at TEXT,
@@ -321,8 +331,26 @@ def ensure_app_schema(conn):
             cursor.execute(f"ALTER TABLE kaizen_requests ADD COLUMN {col} {col_def}")
 
     kom_cols = _list_columns(conn, 'komarigoto')
-    if 'kaizen_control_no' not in kom_cols:
-        cursor.execute("ALTER TABLE komarigoto ADD COLUMN kaizen_control_no TEXT")
+    for col, col_def in [
+        ('kaizen_control_no', 'TEXT'),
+        ('problem_type', 'TEXT'),
+        ('unit', 'TEXT'),
+    ]:
+        if col not in kom_cols:
+            cursor.execute(f"ALTER TABLE komarigoto ADD COLUMN {col} {col_def}")
+
+    pb_cols = _list_columns(conn, 'presentation_boards')
+    for col, col_def in [
+        ('workflow_status', "TEXT DEFAULT 'Draft'"),
+        ('submitted_to_trainer_at', 'TEXT'),
+        ('submitted_to_trainer_by', 'TEXT'),
+        ('trainer_emp_no', 'TEXT'),
+        ('trainer_name', 'TEXT'),
+        ('trainer_submitted_at', 'TEXT'),
+        ('trainer_submitted_by', 'TEXT'),
+    ]:
+        if col not in pb_cols:
+            cursor.execute(f"ALTER TABLE presentation_boards ADD COLUMN {col} {col_def}")
 
     conn.commit()
 

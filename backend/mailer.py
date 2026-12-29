@@ -367,3 +367,164 @@ def send_batch_schedule_emails(conn, batch, members, mail_type="batch_scheduled"
         "skipped_no_email": skipped_no_email,
         "message": summary,
     }
+
+
+def _build_presentation_board_email(emp_name, emp_no, mail_type, actor_name="", recipient_name="", batch_info="", eval_overall=""):
+    if mail_type == "submitted_to_trainer":
+        subject = f"[TIEI TPS] Presentation Board Ready for Review: {emp_name} (#{emp_no})"
+        greeting = f"Dear {recipient_name or 'Trainer'},"
+        intro = (
+            f"{emp_name} (#{emp_no}) has completed Steps 1 to 5 of their TPS Action Learning Presentation Board "
+            f"and submitted it for your final evaluation (last slide / Step 6)."
+        )
+        rows = [
+            ("Associate", f"{emp_name} (#{emp_no})"),
+            ("Batch / Program", batch_info or "TPS Program"),
+            ("Submitted By", actor_name or f"{emp_name} (#{emp_no})"),
+            ("Action Required", "Open Presentation Board -> Select Associate -> Fill Step 6 & Click Submit"),
+        ]
+        cta_note = "Please log in to the TIEI TPS Competency Portal, complete the final evaluation slide, and submit to notify the associate."
+        header_sub = "Presentation Board Review Request"
+    else:
+        subject = f"[TIEI TPS] Presentation Board Completed: {emp_name} (#{emp_no})"
+        greeting = f"Dear {recipient_name or emp_name},"
+        intro = (
+            f"Trainer {actor_name or 'TPS Trainer'} has filled the final evaluation slide (Step 6) "
+            f"for {emp_name} (#{emp_no}). Your TPS Action Learning Presentation Board is now marked as Completed."
+        )
+        rows = [
+            ("Associate", f"{emp_name} (#{emp_no})"),
+            ("Batch / Program", batch_info or "TPS Program"),
+            ("Evaluated By", actor_name or "TPS Trainer"),
+            ("Overall Evaluation", eval_overall or "Completed"),
+            ("Status", "Completed"),
+        ]
+        cta_note = "You can view, print, or download your completed Presentation Board (.pptx) from the TPS Competency Portal."
+        header_sub = "Presentation Board Completed"
+
+    plain_lines = [
+        greeting, "", intro, "",
+        *[f"- {k}: {v}" for k, v in rows],
+        "", cta_note, "",
+        "Regards,", "TIEI TPS Competency Portal",
+    ]
+    plain_body = "\n".join(plain_lines)
+
+    table_rows_html = "".join(
+        f'<tr><td style="padding:7px 12px;border:1px solid #E2E8F0;font-weight:600;color:#14243A;background:#F8FAFC;width:170px;">{escape(k)}</td>'
+        f'<td style="padding:7px 12px;border:1px solid #E2E8F0;color:#334155;">{escape(v)}</td></tr>'
+        for k, v in rows
+    )
+    html_body = (
+        '<div style="font-family:Segoe UI,Arial,sans-serif;max-width:600px;margin:0 auto;color:#14243A;">'
+        '<div style="background:#123D65;color:#FFFFFF;padding:14px 20px;border-radius:8px 8px 0 0;">'
+        '<div style="font-size:15px;font-weight:700;">TIEI TPS COMPETENCY PORTAL</div>'
+        f'<div style="font-size:12px;color:#CBD5E1;">{escape(header_sub)}</div>'
+        '</div>'
+        '<div style="border:1px solid #E2E8F0;border-top:none;padding:20px;border-radius:0 0 8px 8px;background:#FFFFFF;">'
+        f'<p style="margin:0 0 12px;">{escape(greeting)}</p>'
+        f'<p style="margin:0 0 14px;color:#334155;">{escape(intro)}</p>'
+        f'<table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:14px;">{table_rows_html}</table>'
+        f'<p style="margin:0 0 12px;font-size:13px;color:#475569;">{escape(cta_note)}</p>'
+        '<p style="margin:0;font-size:12px;color:#64748B;">Regards,<br><strong>TIEI TPS Coordination Team</strong></p>'
+        '</div></div>'
+    )
+    return subject, plain_body, html_body
+
+
+def send_presentation_board_email(
+    conn,
+    target_emp,
+    mail_type="submitted_to_trainer",
+    recipient_email="",
+    recipient_name="",
+    actor_name="",
+    batch_info="",
+    eval_overall="",
+):
+    """
+    Sends presentation board workflow notifications:
+      - 'submitted_to_trainer': notifies assigned trainer (or fallback coordinator)
+      - 'trainer_completed': notifies associate (falling back to reporting boss if no email)
+    Always logs to email_logs and gracefully handles unconfigured SMTP.
+    """
+    emp_no = str(target_emp.get("emp_no") or "").strip()
+    emp_name = str(target_emp.get("name") or "Associate").strip()
+    routed_via = "direct"
+
+    to_email = str(recipient_email or "").strip()
+    to_name = str(recipient_name or "").strip()
+    if mail_type == "trainer_completed" and (not to_email or "@" not in to_email):
+        to_email, routed_via, boss_name = _resolve_recipient_email(conn, target_emp)
+        if routed_via == "boss":
+            to_name = f"{boss_name} (Reporting Boss of {emp_name})"
+        else:
+            to_name = emp_name
+
+    subj, plain_body, html_body = _build_presentation_board_email(
+        emp_name=emp_name,
+        emp_no=emp_no,
+        mail_type=mail_type,
+        actor_name=actor_name,
+        recipient_name=to_name,
+        batch_info=batch_info,
+        eval_overall=eval_overall,
+    )
+
+    if not to_email or "@" not in to_email:
+        _insert_email_log(conn, "PB-WORKFLOW", emp_no, emp_name, "", mail_type, subj, "SKIPPED_NO_EMAIL", "No valid recipient email found")
+        conn.commit()
+        return {
+            "configured": is_smtp_configured(),
+            "sent": False,
+            "recipient": "",
+            "message": "No valid recipient email address found. Notification logged only.",
+        }
+
+    if not is_smtp_configured():
+        _insert_email_log(conn, "PB-WORKFLOW", emp_no, emp_name, to_email, mail_type, subj, "SMTP_NOT_CONFIGURED", "SMTP_HOST not set in backend/.env")
+        conn.commit()
+        return {
+            "configured": False,
+            "sent": False,
+            "recipient": to_email,
+            "message": f"SMTP not configured in backend/.env. Notification to {to_email} recorded in email_logs.",
+        }
+
+    from_header = f"{config.SMTP_FROM_NAME} <{config.SMTP_FROM_EMAIL}>"
+    try:
+        server = _open_smtp_connection()
+        try:
+            msg = EmailMessage()
+            msg["Subject"] = subj
+            msg["From"] = from_header
+            msg["To"] = to_email
+            msg.set_content(plain_body)
+            msg.add_alternative(html_body, subtype="html")
+            server.send_message(msg)
+        finally:
+            try:
+                server.quit()
+            except Exception:
+                pass
+        note = "Boss fallback" if routed_via == "boss" else ""
+        _insert_email_log(conn, "PB-WORKFLOW", emp_no, emp_name, to_email, mail_type, subj, "SENT", note)
+        conn.commit()
+        return {
+            "configured": True,
+            "sent": True,
+            "recipient": to_email,
+            "message": f"Email notification sent to {to_email}" + (" (via reporting boss)." if routed_via == "boss" else "."),
+        }
+    except Exception as exc:
+        err_msg = str(exc)
+        _insert_email_log(conn, "PB-WORKFLOW", emp_no, emp_name, to_email, mail_type, subj, "FAILED", err_msg)
+        conn.commit()
+        return {
+            "configured": True,
+            "sent": False,
+            "recipient": to_email,
+            "error": err_msg,
+            "message": f"Email delivery to {to_email} failed ({err_msg}).",
+        }
+
