@@ -234,6 +234,7 @@ def get_employees():
         e['stage_proofs'] = proofs_by_emp.get(e['id'], [])
         e['progress_status'] = dl_info['progress_status']
         e['progress_status_reason'] = dl_info['progress_status_reason']
+        e.pop('password', None)
 
     conn.close()
     return jsonify(emps)
@@ -280,6 +281,7 @@ def get_employee(emp_id):
     emp_dict['certifications'] = [dict(c) for c in certs]
     emp_dict['kaizen_history'] = [dict(k) for k in kaizens]
     emp_dict['evidence'] = [dict(ev) for ev in evidence_rows]
+    emp_dict.pop('password', None)
     conn.close()
     return jsonify(emp_dict)
 

@@ -1,4 +1,5 @@
 import os
+import hmac
 import json
 import time
 import math
@@ -79,11 +80,6 @@ def api_login():
         prefix = raw_input.split('@')[0].strip().upper()
         emp = cursor.execute('SELECT * FROM employees WHERE UPPER(emp_no) = ?', (prefix,)).fetchone()
 
-    # 5. Substring match by employee name
-    if not emp:
-        name_query = clean_id.split('@')[0].strip()
-        emp = cursor.execute('SELECT * FROM employees WHERE UPPER(name) LIKE ?', (f'%{name_query.upper()}%',)).fetchone()
-
     if not emp:
         # Dynamic fallback: if associate is not found locally, auto-query external API from backend in real-time
         fresh_emp = resolve_unknown_employee_from_api(conn, raw_input)
@@ -95,6 +91,11 @@ def api_login():
         return jsonify({"success": False, "error": f"Employee ID or account '{raw_input}' not found in TIEI plant records"}), 404
 
     emp_dict = dict(emp)
+    stored_password = str(emp_dict.get('password') or 'tiei123').strip()
+    if not password or not hmac.compare_digest(password.encode('utf-8'), stored_password.encode('utf-8')):
+        conn.close()
+        return jsonify({"success": False, "error": "Invalid password. Please check your password and try again."}), 401
+    emp_dict.pop('password', None)
 
     # Check if enrolled in any training batch or authorized to view attendance
     is_enrolled = False
