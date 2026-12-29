@@ -13,8 +13,10 @@ import ssl
 
 try:
     import config
+    from invitation_pdf import build_invitation_pdf_bytes
 except ImportError:
     from . import config
+    from .invitation_pdf import build_invitation_pdf_bytes
 
 
 def is_smtp_configured():
@@ -337,6 +339,17 @@ def send_batch_schedule_emails(conn, batch, members, mail_type="batch_scheduled"
             msg["To"] = email_addr
             msg.set_content(plain_body)
             msg.add_alternative(html_body, subtype="html")
+            try:
+                invite_pdf = build_invitation_pdf_bytes(emp_name, batch=batch, session_info=session_info)
+                safe_no = "".join(ch for ch in (emp_no or emp_name) if ch.isalnum() or ch in ("-", "_")) or "Associate"
+                msg.add_attachment(
+                    invite_pdf,
+                    maintype="application",
+                    subtype="pdf",
+                    filename=f"TPS_Invitation_{safe_no}.pdf",
+                )
+            except Exception as pdf_err:
+                print(f"[TIEI INVITATION PDF WARNING] Could not attach PDF for {emp_no}: {pdf_err}")
             try:
                 server.send_message(msg)
                 sent_count += 1

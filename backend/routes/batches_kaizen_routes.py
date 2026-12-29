@@ -252,6 +252,49 @@ def update_komarigoto_status(kom_id):
     return jsonify({"success": True, "id": kom_id, "status": new_status, "kaizen_control_no": final_ctrl, "message": message})
 
 
+@batches_kaizen_bp.route('/api/komarigoto/<int:kom_id>', methods=['DELETE'])
+def delete_komarigoto(kom_id):
+    data = request.get_json(silent=True) or {}
+    viewer_no = str(
+        request.headers.get('X-User-Emp-No')
+        or request.args.get('viewer_emp_no')
+        or data.get('viewer_emp_no')
+        or ''
+    ).strip()
+    viewer_role = str(
+        request.headers.get('X-User-Role')
+        or request.args.get('viewer_role')
+        or data.get('viewer_role')
+        or ''
+    ).strip()
+
+    conn = get_db()
+    ensure_app_schema(conn)
+    cursor = conn.cursor()
+
+    if viewer_no:
+        vr = cursor.execute(
+            "SELECT hierarchy_role FROM employees WHERE UPPER(emp_no) = ?",
+            (viewer_no.upper(),)
+        ).fetchone()
+        if vr:
+            viewer_role = (vr['hierarchy_role'] if isinstance(vr, dict) else vr[0]) or viewer_role
+
+    if not is_tps_admin_user(viewer_role, viewer_no):
+        conn.close()
+        return jsonify({"success": False, "error": "Only a Trainer or TPS Coordinator can delete logged problems."}), 403
+
+    existing = cursor.execute("SELECT id, emp_id FROM komarigoto WHERE id = ?", (kom_id,)).fetchone()
+    if not existing:
+        conn.close()
+        return jsonify({"success": False, "error": "Problem record not found."}), 404
+
+    cursor.execute("DELETE FROM komarigoto WHERE id = ?", (kom_id,))
+    conn.commit()
+    conn.close()
+    return jsonify({"success": True, "id": kom_id, "message": "Problem record deleted."})
+
+
 @batches_kaizen_bp.route('/api/training_batches', methods=['GET', 'POST'])
 def manage_training_batches():
     conn = get_db()
