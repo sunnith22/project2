@@ -468,6 +468,7 @@ def build_presentation_pptx_bytes(board_data, emp_name="", emp_no=""):
         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/>'
         '</Relationships>'
     )
+    # Also keep legacy theme relationship in slideMaster ONLY (standard OOXML)
     pres_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
@@ -476,7 +477,7 @@ def build_presentation_pptx_bytes(board_data, emp_name="", emp_no=""):
         '<p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>'
         '<p:sldIdLst>'
         + "".join(f'<p:sldId id="{255 + i}" r:id="rId{i + 1}"/>' for i in range(1, n + 1))
-        + f'</p:sldIdLst><p:sldSz cx="{W_EMU}" cy="{H_EMU}"/><p:notesSz cx="{H_EMU}" cy="{W_EMU}"/></p:presentation>'
+        + f'</p:sldIdLst><p:sldSz cx="{W_EMU}" cy="{H_EMU}" type="custom"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>'
     )
     pres_rels = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -486,8 +487,7 @@ def build_presentation_pptx_bytes(board_data, emp_name="", emp_no=""):
             f'<Relationship Id="rId{i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide{i}.xml"/>'
             for i in range(1, n + 1)
         )
-        + f'<Relationship Id="rId{n + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>'
-        '</Relationships>'
+        + '</Relationships>'
     )
     logo_rel = '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/tiei_logo.png"/>' if has_logo else ""
     slide_rels = (
@@ -501,12 +501,15 @@ def build_presentation_pptx_bytes(board_data, emp_name="", emp_no=""):
         '<p:sldMaster xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
         'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
         'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
-        '<p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
+        '<p:cSld><p:bg><p:bgRef idx="1001"><a:schemeClr val="bg1"/></p:bgRef></p:bg><p:spTree>'
+        '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
         '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>'
         '</p:spTree></p:cSld>'
         '<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" '
         'accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>'
-        '<p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst></p:sldMaster>'
+        '<p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst>'
+        '<p:txStyles><p:titleStyle/><p:bodyStyle/><p:otherStyle/></p:txStyles>'
+        '</p:sldMaster>'
     )
     master_rels = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -522,7 +525,7 @@ def build_presentation_pptx_bytes(board_data, emp_name="", emp_no=""):
         'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" type="blank" preserve="1">'
         '<p:cSld name="Blank"><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
         '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>'
-        '</p:spTree></p:cSld></p:sldLayout>'
+        '</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>'
     )
     layout_rels = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -530,6 +533,8 @@ def build_presentation_pptx_bytes(board_data, emp_name="", emp_no=""):
         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="../slideMasters/slideMaster1.xml"/>'
         '</Relationships>'
     )
+    # ECMA-376 strict theme: majorFont/minorFont require latin + ea + cs;
+    # fillStyleLst, lnStyleLst, effectStyleLst, bgFillStyleLst each require 3 entries.
     theme_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="TIEI Modern Clean Blue">'
@@ -541,11 +546,32 @@ def build_presentation_pptx_bytes(board_data, emp_name="", emp_no=""):
         '<a:accent5><a:srgbClr val="F58220"/></a:accent5><a:accent6><a:srgbClr val="64748B"/></a:accent6>'
         '<a:hlink><a:srgbClr val="006BB6"/></a:hlink><a:folHlink><a:srgbClr val="475569"/></a:folHlink>'
         '</a:clrScheme>'
-        '<a:fontScheme name="Calibri"><a:majorFont><a:latin typeface="Calibri"/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/></a:minorFont></a:fontScheme>'
-        '<a:fmtScheme name="TIEI"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst>'
-        '<a:lnStyleLst><a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst>'
-        '<a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst>'
-        '<a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme>'
+        '<a:fontScheme name="Office">'
+        '<a:majorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont>'
+        '<a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont>'
+        '</a:fontScheme>'
+        '<a:fmtScheme name="Office">'
+        '<a:fillStyleLst>'
+        '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'
+        '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'
+        '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'
+        '</a:fillStyleLst>'
+        '<a:lnStyleLst>'
+        '<a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln>'
+        '<a:ln w="19050"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln>'
+        '<a:ln w="28575"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln>'
+        '</a:lnStyleLst>'
+        '<a:effectStyleLst>'
+        '<a:effectStyle><a:effectLst/></a:effectStyle>'
+        '<a:effectStyle><a:effectLst/></a:effectStyle>'
+        '<a:effectStyle><a:effectLst/></a:effectStyle>'
+        '</a:effectStyleLst>'
+        '<a:bgFillStyleLst>'
+        '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'
+        '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'
+        '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'
+        '</a:bgFillStyleLst>'
+        '</a:fmtScheme>'
         '</a:themeElements></a:theme>'
     )
 
