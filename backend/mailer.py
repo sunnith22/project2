@@ -383,36 +383,66 @@ def send_batch_schedule_emails(conn, batch, members, mail_type="batch_scheduled"
 
 
 def _build_presentation_board_email(emp_name, emp_no, mail_type, actor_name="", recipient_name="", batch_info="", eval_overall=""):
-    if mail_type == "submitted_to_trainer":
+    if mail_type == "submitted_to_manager":
+        subject = f"[TIEI TPS] Presentation Board Pending Manager Approval: {emp_name} (#{emp_no})"
+        greeting = f"Dear {recipient_name or 'Manager'},"
+        intro = (
+            f"{emp_name} (#{emp_no}) has prepared Steps 1 to 5 of their TPS Action Learning Presentation Board "
+            f"and submitted it for your review and approval."
+        )
+        rows = [
+            ("Associate", f"{emp_name} (#{emp_no})"),
+            ("Batch / Program", batch_info or "TPS Program"),
+            ("Submitted By", actor_name or f"{emp_name} (#{emp_no})"),
+            ("Action Required", "Open Presentation Board -> Review Steps 1–5 -> Click Approve for Trainer"),
+        ]
+        cta_note = "Once you approve, the 'Send to Trainer' option will be enabled for the associate."
+        header_sub = "Manager Approval Request"
+    elif mail_type == "manager_approved":
+        subject = f"[TIEI TPS] Presentation Board Approved by Manager: {emp_name} (#{emp_no})"
+        greeting = f"Dear {recipient_name or emp_name},"
+        intro = (
+            f"Your reporting manager {actor_name or 'Manager'} has reviewed and approved Steps 1 to 5 "
+            f"of your TPS Action Learning Presentation Board. You can now click 'Send to Trainer'."
+        )
+        rows = [
+            ("Associate", f"{emp_name} (#{emp_no})"),
+            ("Batch / Program", batch_info or "TPS Program"),
+            ("Approved By", actor_name or "Reporting Manager"),
+            ("Next Step", "Open Presentation Board -> Step 5 -> Click 'Send to Trainer'"),
+        ]
+        cta_note = "After the Trainer fills the final evaluation slide and approves, you will be able to generate your Slide Deck and download the .pptx."
+        header_sub = "Manager Approval Completed"
+    elif mail_type == "submitted_to_trainer":
         subject = f"[TIEI TPS] Presentation Board Ready for Review: {emp_name} (#{emp_no})"
         greeting = f"Dear {recipient_name or 'Trainer'},"
         intro = (
-            f"{emp_name} (#{emp_no}) has completed Steps 1 to 5 of their TPS Action Learning Presentation Board "
+            f"{emp_name} (#{emp_no}) has completed Steps 1 to 5 (Manager Approved) of their TPS Action Learning Presentation Board "
             f"and submitted it for your final evaluation (last slide / Step 6)."
         )
         rows = [
             ("Associate", f"{emp_name} (#{emp_no})"),
             ("Batch / Program", batch_info or "TPS Program"),
             ("Submitted By", actor_name or f"{emp_name} (#{emp_no})"),
-            ("Action Required", "Open Presentation Board -> Select Associate -> Fill Step 6 & Click Submit"),
+            ("Action Required", "Open Presentation Board -> Select Associate -> Fill Step 6 & Click Approve"),
         ]
-        cta_note = "Please log in to the TIEI TPS Competency Portal, complete the final evaluation slide, and submit to notify the associate."
+        cta_note = "Please log in to the TIEI TPS Competency Portal, complete the final evaluation slide, and approve so the associate can generate their PPT."
         header_sub = "Presentation Board Review Request"
     else:
-        subject = f"[TIEI TPS] Presentation Board Completed: {emp_name} (#{emp_no})"
+        subject = f"[TIEI TPS] Presentation Board Approved & Completed: {emp_name} (#{emp_no})"
         greeting = f"Dear {recipient_name or emp_name},"
         intro = (
-            f"Trainer {actor_name or 'TPS Trainer'} has filled the final evaluation slide (Step 6) "
-            f"for {emp_name} (#{emp_no}). Your TPS Action Learning Presentation Board is now marked as Completed."
+            f"Trainer {actor_name or 'TPS Trainer'} has filled the final evaluation slide (Step 6) and approved "
+            f"your TPS Action Learning Presentation Board. You can now generate your Slide Deck and download the PPT."
         )
         rows = [
             ("Associate", f"{emp_name} (#{emp_no})"),
             ("Batch / Program", batch_info or "TPS Program"),
-            ("Evaluated By", actor_name or "TPS Trainer"),
+            ("Evaluated & Approved By", actor_name or "TPS Trainer"),
             ("Overall Evaluation", eval_overall or "Completed"),
-            ("Status", "Completed"),
+            ("Status", "Completed — PPT & Slide Deck Unlocked"),
         ]
-        cta_note = "You can view, print, or download your completed Presentation Board (.pptx) from the TPS Competency Portal."
+        cta_note = "Log in to the TIEI TPS Competency Portal to generate your Slide Deck and download your completed .pptx presentation."
         header_sub = "Presentation Board Completed"
 
     plain_lines = [
@@ -467,7 +497,7 @@ def send_presentation_board_email(
 
     to_email = str(recipient_email or "").strip()
     to_name = str(recipient_name or "").strip()
-    if mail_type == "trainer_completed" and (not to_email or "@" not in to_email):
+    if mail_type in ("trainer_completed", "manager_approved") and (not to_email or "@" not in to_email):
         to_email, routed_via, boss_name = _resolve_recipient_email(conn, target_emp)
         if routed_via == "boss":
             to_name = f"{boss_name} (Reporting Boss of {emp_name})"

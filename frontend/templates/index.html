@@ -1396,8 +1396,18 @@
             </div>
           </div>
 
-          <!-- Row 2: Department-Wise Kaizens (left) + TL-Wise Kaizens (right) -->
+          <!-- Row 2: Monthly Average Kaizen Points Trend (2nd row, 1st place) + Department-Wise Kaizens -->
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div class="ent-card overflow-hidden">
+              <div class="bg-[#0284C7] text-white px-4 py-2 text-[13px] font-semibold flex items-center justify-between gap-2">
+                <span>Monthly Average Kaizen Points <span class="text-[11px] font-normal opacity-85">(Trend)</span></span>
+                <span class="text-[11px] bg-white/20 px-2 py-0.5 rounded-full">Total Pts ÷ Completed</span>
+              </div>
+              <div class="p-3.5 h-64">
+                <canvas id="propKaizenMonthlyAvgPtsChart"></canvas>
+              </div>
+            </div>
+
             <div class="ent-card overflow-hidden">
               <div class="bg-[#006BB6] text-white px-4 py-2 text-[13px] font-semibold flex items-center justify-between">
                 <span>Department-Wise Kaizens</span>
@@ -1407,39 +1417,22 @@
                 <canvas id="propKaizenDeptChart"></canvas>
               </div>
             </div>
+          </div>
 
+          <!-- Row 3: TL-Wise Kaizens + Department Scores (controlled solely by top main filters) -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div class="ent-card overflow-hidden">
               <div class="bg-[#7C3AED] text-white px-4 py-2 text-[13px] font-semibold flex items-center justify-between gap-2">
                 <span>TL-Wise Kaizens <span class="text-[11px] font-normal opacity-85">(High → Low Points)</span></span>
-                <select id="tl-chart-dept-filter" onchange="loadProposalsKaizenCharts()" class="bg-white/95 text-[#14243A] rounded px-2 py-0.5 text-[11px] font-semibold max-w-[170px]">
-                  <option value="ALL">All Departments</option>
-                </select>
               </div>
               <div class="p-3.5 h-64">
                 <canvas id="propKaizenTlChart"></canvas>
-              </div>
-            </div>
-          </div>
-
-          <!-- Row 3: Monthly Average Kaizen Points (directly below Department-Wise Kaizens) + Department Scores -->
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div class="ent-card overflow-hidden">
-              <div class="bg-[#0284C7] text-white px-4 py-2 text-[13px] font-semibold flex items-center justify-between gap-2">
-                <span>Monthly Average Kaizen Points</span>
-                <span class="text-[11px] bg-white/20 px-2 py-0.5 rounded-full">Total Pts ÷ Completed</span>
-              </div>
-              <div class="p-3.5 h-64">
-                <canvas id="propKaizenMonthlyAvgPtsChart"></canvas>
               </div>
             </div>
 
             <div class="ent-card overflow-hidden">
               <div class="bg-[#F58220] text-white px-4 py-2 text-[13px] font-semibold flex items-center justify-between gap-2">
                 <span>Department Scores <span class="text-[11px] font-normal opacity-90">(Approved Pts)</span></span>
-                <select id="dept-score-mode-filter" onchange="renderDeptScoresChart()" class="bg-white/95 text-[#14243A] rounded px-2 py-0.5 text-[11px] font-semibold">
-                  <option value="overall">Overall (Selected Months)</option>
-                  <option value="monthly">Month-wise Breakdown</option>
-                </select>
               </div>
               <div class="p-3.5 h-64">
                 <canvas id="propKaizenDeptScoreChart"></canvas>
@@ -1558,29 +1551,17 @@
             <button type="button" onclick="savePresentationBoard()" id="btn-pb-save" class="bg-[#009D91] hover:opacity-90 text-white px-3.5 py-2 rounded-lg text-xs font-semibold transition flex items-center space-x-1.5">
               <i class="fa-solid fa-floppy-disk"></i><span>Save Board</span>
             </button>
-            <button type="button" onclick="exportPresentationPptx()" id="btn-pb-pptx" class="bg-[#123D65] hover:bg-[#092746] text-white px-3.5 py-2 rounded-lg text-xs font-semibold transition flex items-center space-x-1.5">
+            <button type="button" onclick="exportPresentationPptx()" id="btn-pb-pptx" class="hidden bg-[#123D65] hover:bg-[#092746] text-white px-3.5 py-2 rounded-lg text-xs font-semibold transition flex items-center space-x-1.5">
               <i class="fa-solid fa-file-powerpoint"></i><span>Download .pptx</span>
             </button>
           </div>
         </div>
 
+        <!-- MANAGER PENDING REVIEWS BANNER -->
+        <div id="pb-pending-manager-banner" class="hidden ent-card p-3 border-l-4 border-l-[#006BB6] bg-[#EBF3FB]/70 no-print"></div>
+
         <!-- TRAINER PENDING REVIEWS BANNER (VISIBLE TO TRAINER / COORDINATOR ONLY) -->
         <div id="pb-pending-reviews-banner" class="hidden ent-card p-3 border-l-4 border-l-[#F58220] bg-amber-50/60 no-print"></div>
-
-        <!-- Workspace Mode Bar -->
-        <div class="flex flex-wrap items-center justify-between gap-2 no-print">
-          <div class="flex flex-wrap items-center gap-2">
-            <button type="button" onclick="switchPbMode('entry')" id="pb-btn-mode-entry" class="px-3.5 py-2 rounded-lg text-xs font-semibold border border-[#006BB6] bg-[#006BB6] text-white">
-              1. Data Entry Sheets
-            </button>
-            <button type="button" onclick="switchPbMode('board')" id="pb-btn-mode-board" class="px-3.5 py-2 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white text-[#14243A] hover:bg-[#F4F7FA]">
-              2. Master Board Layout (1-Slide)
-            </button>
-            <button type="button" onclick="switchPbMode('deck')" id="pb-btn-mode-deck" class="px-3.5 py-2 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white text-[#14243A] hover:bg-[#F4F7FA]">
-              3. Presentation Slides (Deck)
-            </button>
-          </div>
-        </div>
 
         <!-- MODE 1: STEP-BY-STEP EXCEL SHEET ENTRY -->
         <div id="pb-view-entry" class="space-y-4">
@@ -1824,17 +1805,26 @@
               <button type="button" id="pb-btn-prev-sheet" onclick="pbPrevSheet()" class="px-3.5 py-2 rounded-lg text-xs font-semibold border border-[#CBD5E1] bg-white hover:bg-[#F4F7FA]">&larr; Previous Sheet</button>
               <button type="button" id="pb-btn-next-sheet" onclick="pbNextSheet()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-[#006BB6] hover:bg-[#0878CD] text-white">Next Sheet &rarr;</button>
             </div>
-            <div class="flex flex-wrap gap-2">
-              <button type="button" id="pb-btn-send-trainer" onclick="sendPresentationToTrainer()" class="hidden px-4 py-2 rounded-lg text-xs font-bold bg-[#F58220] hover:opacity-90 text-white flex items-center space-x-1.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="pb-btn-send-manager" onclick="sendPresentationToManager()" class="hidden px-4 py-2 rounded-lg text-xs font-bold bg-[#006BB6] hover:bg-[#0878CD] text-white flex items-center space-x-1.5">
+                <i class="fa-solid fa-user-check"></i><span>Send to Manager</span>
+              </button>
+              <button type="button" id="pb-btn-manager-approve" onclick="managerApprovePresentationBoard()" class="hidden px-4 py-2 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white flex items-center space-x-1.5">
+                <i class="fa-solid fa-thumbs-up"></i><span>Approve for Trainer</span>
+              </button>
+              <button type="button" id="pb-btn-send-trainer" onclick="sendPresentationToTrainer()" class="hidden px-4 py-2 rounded-lg text-xs font-bold bg-[#F58220] hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed text-white flex items-center space-x-1.5">
                 <i class="fa-solid fa-paper-plane"></i><span>Send to Trainer</span>
               </button>
               <button type="button" id="pb-btn-trainer-submit" onclick="trainerSubmitPresentationBoard()" class="hidden px-4 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center space-x-1.5">
-                <i class="fa-solid fa-circle-check"></i><span>Submit Final Evaluation</span>
+                <i class="fa-solid fa-circle-check"></i><span>Approve &amp; Complete</span>
               </button>
-              <button type="button" onclick="switchPbMode('board')" class="px-4 py-2 rounded-lg text-xs font-bold bg-[#009D91] hover:opacity-90 text-white">
+              <span id="pb-ppt-locked-note" class="hidden px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-medium text-[#64748B]">
+                <i class="fa-solid fa-lock mr-1"></i>PPT &amp; Slide Deck unlock after Trainer approval
+              </span>
+              <button type="button" id="pb-btn-gen-board" onclick="switchPbMode('board')" class="hidden px-4 py-2 rounded-lg text-xs font-bold bg-[#009D91] hover:opacity-90 text-white">
                 Generate Presentation Board &rarr;
               </button>
-              <button type="button" onclick="switchPbMode('deck')" class="px-4 py-2 rounded-lg text-xs font-bold bg-[#123D65] hover:bg-[#092746] text-white">
+              <button type="button" id="pb-btn-gen-deck" onclick="switchPbMode('deck')" class="hidden px-4 py-2 rounded-lg text-xs font-bold bg-[#123D65] hover:bg-[#092746] text-white">
                 Generate Slide Deck &rarr;
               </button>
             </div>
@@ -4154,7 +4144,7 @@
       const data = window._lastPropKaizenData;
       const ctxDS = document.getElementById('propKaizenDeptScoreChart')?.getContext('2d');
       if (!ctxDS || !data || typeof Chart === 'undefined') return;
-      const mode = document.getElementById('dept-score-mode-filter')?.value || 'overall';
+      const mode = 'overall';
       if (propKaizenCharts.deptScore) propKaizenCharts.deptScore.destroy();
 
       if (mode === 'monthly' && data.dept_scores_monthly) {
@@ -4212,24 +4202,14 @@
     async function loadProposalsKaizenCharts() {
       try {
         const empNo = currentUser ? currentUser.emp_no : '';
-        const tlDeptArg = document.getElementById('tl-chart-dept-filter')?.value || 'ALL';
         const params = new URLSearchParams();
         if (empNo) params.set('emp_no', empNo);
         if (selectedPropDepts.size > 0) params.set('depts', Array.from(selectedPropDepts).join(','));
         if (selectedPropMonths.size > 0) params.set('months', Array.from(selectedPropMonths).join(','));
-        if (tlDeptArg) params.set('tl_dept', tlDeptArg);
 
         const res = await fetch(`/api/proposals/kaizen_analytics?${params.toString()}`);
         const data = await res.json();
         window._lastPropKaizenData = data;
-
-        const tlDeptSel = document.getElementById('tl-chart-dept-filter');
-        if (tlDeptSel && Array.isArray(data.tl_departments)) {
-          const prevTl = tlDeptArg;
-          tlDeptSel.innerHTML = '<option value="ALL">All Departments</option>' +
-            data.tl_departments.map(d => `<option value="${escapeKaizenHtml(d)}">${escapeKaizenHtml(d)}</option>`).join('');
-          tlDeptSel.value = data.tl_departments.includes(prevTl) ? prevTl : 'ALL';
-        }
 
         const badge = document.getElementById('proposals-chart-dept-badge');
         const deptWrap = document.getElementById('prop-dept-ms-wrap');
@@ -4342,7 +4322,7 @@
           });
         }
 
-        // 2b. Monthly Average Kaizen Points (Total Points Earned / Completed Kaizens in same month)
+        // 2b. Monthly Average Kaizen Points (Trend Graph: Total Points Earned / Completed Kaizens in same month)
         const ctxMA = document.getElementById('propKaizenMonthlyAvgPtsChart')?.getContext('2d');
         if (ctxMA) {
           if (propKaizenCharts.monthlyAvgPts) propKaizenCharts.monthlyAvgPts.destroy();
@@ -4351,16 +4331,23 @@
           const avgTotPts = data.monthly_avg_points?.total_points || [];
           const avgCompCnt = data.monthly_avg_points?.completed_count || [];
           propKaizenCharts.monthlyAvgPts = new Chart(ctxMA, {
-            type: 'bar',
+            type: 'line',
             data: {
               labels: avgLabels,
               datasets: [{
                 label: 'Avg Points / Kaizen',
                 data: avgValues,
-                backgroundColor: '#0284C7',
-                hoverBackgroundColor: '#0369A1',
-                borderRadius: 5,
-                maxBarThickness: 44
+                borderColor: '#0284C7',
+                backgroundColor: 'rgba(2, 132, 199, 0.14)',
+                borderWidth: 2.5,
+                tension: 0.35,
+                fill: true,
+                pointRadius: 5,
+                pointHoverRadius: 8,
+                pointBackgroundColor: '#0284C7',
+                pointHoverBackgroundColor: '#F58220',
+                pointBorderColor: '#FFFFFF',
+                pointBorderWidth: 1.5
               }]
             },
             options: {
@@ -4383,7 +4370,7 @@
                 }
               },
               scales: {
-                y: { beginAtZero: true, grace: '14%', ticks: { font: { size: 11 } }, title: { display: true, text: 'Avg Points', font: { size: 10 } } },
+                y: { beginAtZero: true, grace: '16%', ticks: { font: { size: 11 } }, title: { display: true, text: 'Avg Points', font: { size: 10 } } },
                 x: { ticks: { font: { size: 10 }, maxRotation: 35 } }
               }
             }
@@ -5545,9 +5532,16 @@
     let pbState = {
       targetEmp: null,
       associates: [],
+      pendingManagerReviews: [],
       pendingReviews: [],
+      canManagerApprove: false,
       canEditEval: false,
       workflowStatus: 'Draft',
+      submittedToManagerAt: null,
+      submittedToManagerBy: null,
+      managerName: null,
+      managerApprovedAt: null,
+      managerApprovedBy: null,
       submittedToTrainerAt: null,
       submittedToTrainerBy: null,
       trainerName: null,
@@ -5628,39 +5622,109 @@
         } else if (wf === 'Pending Trainer Review') {
           badge.className = 'px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200';
           badge.innerText = 'Pending Trainer Review';
+        } else if (wf === 'Manager Approved') {
+          badge.className = 'px-2.5 py-1 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200';
+          badge.innerText = 'Manager Approved';
+        } else if (wf === 'Pending Manager Review') {
+          badge.className = 'px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#EBF3FB] text-[#006BB6] border border-[#006BB6]/30';
+          badge.innerText = 'Pending Manager Review';
         } else {
           badge.className = 'px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-[#475569] border border-slate-200';
           badge.innerText = 'Draft';
         }
       }
+
+      // 1. Send to Manager (Employee submits Steps 1-5)
+      const mgrSendBtn = document.getElementById('pb-btn-send-manager');
+      if (mgrSendBtn) {
+        const showMgrSend = !!pbState.board && (wf === 'Draft' || wf === 'Pending Manager Review') && pbState.sheet === 5;
+        mgrSendBtn.classList.toggle('hidden', !showMgrSend);
+        mgrSendBtn.innerHTML = wf === 'Pending Manager Review'
+          ? '<i class="fa-solid fa-user-check"></i><span>Resend to Manager</span>'
+          : '<i class="fa-solid fa-user-check"></i><span>Send to Manager</span>';
+      }
+
+      // 2. Manager Approve button (visible only to reporting Manager / Admin)
+      const mgrAppBtn = document.getElementById('pb-btn-manager-approve');
+      if (mgrAppBtn) {
+        const showMgrApprove = !!pbState.board && pbState.canManagerApprove && (wf === 'Pending Manager Review' || wf === 'Draft') && (pbState.sheet === 5 || pbState.sheet === 6);
+        mgrAppBtn.classList.toggle('hidden', !showMgrApprove);
+      }
+
+      // 3. Send to Trainer (Enabled ONLY after Manager approves!)
       const sendBtn = document.getElementById('pb-btn-send-trainer');
       if (sendBtn) {
         const showSend = !!pbState.board && wf !== 'Completed' && (pbState.sheet === 5 || pbState.sheet === 6);
+        const managerDone = (wf === 'Manager Approved' || wf === 'Pending Trainer Review');
         sendBtn.classList.toggle('hidden', !showSend);
+        sendBtn.disabled = !managerDone;
+        sendBtn.title = managerDone ? 'Send approved board to Trainer for final slide evaluation' : 'Manager must approve Steps 1–5 before sending to Trainer';
         sendBtn.innerHTML = wf === 'Pending Trainer Review'
           ? '<i class="fa-solid fa-paper-plane"></i><span>Resend to Trainer</span>'
           : '<i class="fa-solid fa-paper-plane"></i><span>Send to Trainer</span>';
       }
+
+      // 4. Trainer Approve & Complete button (Step 6, Trainer / Admin only)
       const trBtn = document.getElementById('pb-btn-trainer-submit');
       if (trBtn) {
         const showTrSubmit = !!pbState.board && pbState.canEditEval && pbState.sheet === 6;
         trBtn.classList.toggle('hidden', !showTrSubmit);
         trBtn.innerHTML = wf === 'Completed'
           ? '<i class="fa-solid fa-circle-check"></i><span>Update &amp; Re-notify Employee</span>'
-          : '<i class="fa-solid fa-circle-check"></i><span>Submit Final Evaluation</span>';
+          : '<i class="fa-solid fa-circle-check"></i><span>Approve &amp; Complete</span>';
       }
+
+      // 5. PPT / Slide Deck / Master Board unlock ONLY after Trainer approves ('Completed')
+      const unlocked = (wf === 'Completed');
+      document.getElementById('btn-pb-pptx')?.classList.toggle('hidden', !unlocked);
+      document.getElementById('pb-btn-gen-board')?.classList.toggle('hidden', !unlocked);
+      document.getElementById('pb-btn-gen-deck')?.classList.toggle('hidden', !unlocked);
+      document.getElementById('pb-ppt-locked-note')?.classList.toggle('hidden', !pbState.board || unlocked);
+
+      // Evaluation status note on Step 6
       const noteEl = document.getElementById('pb-eval-status-note');
       if (noteEl) {
         if (wf === 'Completed') {
-          noteEl.innerText = `Completed by ${pbState.trainerSubmittedBy || 'Trainer'}${pbState.trainerSubmittedAt ? ' on ' + pbState.trainerSubmittedAt : ''}. Employee has been notified.`;
+          noteEl.innerText = `Approved & Completed by ${pbState.trainerSubmittedBy || 'Trainer'}${pbState.trainerSubmittedAt ? ' on ' + pbState.trainerSubmittedAt : ''}. Slide Deck & PPT download are now unlocked.`;
         } else if (wf === 'Pending Trainer Review') {
-          noteEl.innerText = `Sent to Trainer${pbState.trainerName ? ' (' + pbState.trainerName + ')' : ''}${pbState.submittedToTrainerAt ? ' on ' + pbState.submittedToTrainerAt : ''}. Awaiting Trainer evaluation.`;
+          noteEl.innerText = `Sent to Trainer${pbState.trainerName ? ' (' + pbState.trainerName + ')' : ''}${pbState.submittedToTrainerAt ? ' on ' + pbState.submittedToTrainerAt : ''}. Awaiting Trainer evaluation & approval.`;
+        } else if (wf === 'Manager Approved') {
+          noteEl.innerText = `Approved by Manager (${pbState.managerApprovedBy || 'Manager'})${pbState.managerApprovedAt ? ' on ' + pbState.managerApprovedAt : ''}. Click "Send to Trainer" to continue.`;
+        } else if (wf === 'Pending Manager Review') {
+          noteEl.innerText = `Submitted to Manager${pbState.managerName ? ' (' + pbState.managerName + ')' : ''}${pbState.submittedToManagerAt ? ' on ' + pbState.submittedToManagerAt : ''}. Once approved, "Send to Trainer" unlocks.`;
         } else {
           noteEl.innerText = pbState.canEditEval
-            ? 'Trainer fills this final slide and clicks Submit Final Evaluation to complete and notify the employee.'
-            : 'Complete Steps 1–5 and click "Send to Trainer" to notify your Trainer for final evaluation.';
+            ? 'Associate must complete Steps 1–5 → Manager approval → Send to Trainer. Then fill this slide and click Approve & Complete.'
+            : 'Complete Steps 1–5 and click "Send to Manager" for review. After Manager approves, send to Trainer to unlock PPT generation.';
         }
       }
+
+      // Manager Pending Reviews Banner
+      const mgrBanner = document.getElementById('pb-pending-manager-banner');
+      if (mgrBanner) {
+        const mReviews = pbState.pendingManagerReviews || [];
+        if (mReviews.length) {
+          mgrBanner.classList.remove('hidden');
+          mgrBanner.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="font-semibold text-[#006BB6]">
+                <i class="fa-solid fa-user-check mr-1.5"></i>${mReviews.length} Presentation Board(s) Pending Manager Approval:
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                ${mReviews.map(r => `
+                  <button type="button" onclick="openPbForManagerReview(${r.emp_id})" class="px-2.5 py-1 rounded-full bg-white hover:bg-[#EBF3FB] border border-[#006BB6]/40 text-[#0B2E59] font-semibold text-[11px] transition">
+                    ${pbEsc(r.emp_name)} (#${pbEsc(r.emp_no)}) &rarr; Review &amp; Approve
+                  </button>
+                `).join('')}
+              </div>
+            </div>`;
+        } else {
+          mgrBanner.classList.add('hidden');
+          mgrBanner.innerHTML = '';
+        }
+      }
+
+      // Trainer Pending Reviews Banner
       const banner = document.getElementById('pb-pending-reviews-banner');
       if (banner) {
         const reviews = pbState.pendingReviews || [];
@@ -5684,6 +5748,13 @@
           banner.innerHTML = '';
         }
       }
+    }
+
+    async function openPbForManagerReview(empId) {
+      pbState.sheet = 5;
+      await loadPresentationBoardTab(empId);
+      switchPbMode('entry');
+      setPbSheet(5);
     }
 
     async function openPbForTrainerReview(empId) {
@@ -5713,10 +5784,17 @@
           return;
         }
         pbState.associates = data.associates || [];
+        pbState.pendingManagerReviews = data.pending_manager_reviews || [];
         pbState.pendingReviews = data.pending_trainer_reviews || [];
         pbState.targetEmp = data.target_emp;
+        pbState.canManagerApprove = !!data.can_manager_approve;
         pbState.canEditEval = !!data.can_edit_trainer_eval;
         pbState.workflowStatus = data.workflow_status || 'Draft';
+        pbState.submittedToManagerAt = data.submitted_to_manager_at || null;
+        pbState.submittedToManagerBy = data.submitted_to_manager_by || null;
+        pbState.managerName = data.manager_name || null;
+        pbState.managerApprovedAt = data.manager_approved_at || null;
+        pbState.managerApprovedBy = data.manager_approved_by || null;
         pbState.submittedToTrainerAt = data.submitted_to_trainer_at || null;
         pbState.submittedToTrainerBy = data.submitted_to_trainer_by || null;
         pbState.trainerName = data.trainer_name || null;
@@ -5729,8 +5807,12 @@
           sel.innerHTML = pbState.associates.length
             ? pbState.associates.map(a => {
                 const tag = a.workflow_status === 'Pending Trainer Review'
-                  ? ' [Pending Review]'
-                  : (a.workflow_status === 'Completed' ? ' [Completed]' : (a.has_saved_board ? ' [Saved]' : ''));
+                  ? ' [Pending Trainer]'
+                  : (a.workflow_status === 'Manager Approved'
+                      ? ' [Manager Approved]'
+                      : (a.workflow_status === 'Pending Manager Review'
+                          ? ' [Pending Manager]'
+                          : (a.workflow_status === 'Completed' ? ' [Completed]' : (a.has_saved_board ? ' [Saved]' : ''))));
                 return `<option value="${a.id}">${pbEsc(a.name)} (#${pbEsc(a.emp_no)})${tag}</option>`;
               }).join('')
             : '<option value="">No eligible associates</option>';
@@ -5739,6 +5821,13 @@
         if (statusEl) {
           const syncNote = data.synced_new_problems > 0 ? ` • +${data.synced_new_problems} problem(s) synced` : '';
           statusEl.innerText = (data.saved_at ? `Saved: ${data.saved_at}` : 'Draft (not saved yet)') + syncNote;
+        }
+        // Reset locked board/deck view back to entry when switching to an uncompleted board
+        if (pbState.workflowStatus !== 'Completed' && pbState.mode !== 'entry') {
+          pbState.mode = 'entry';
+          document.getElementById('pb-view-entry')?.classList.remove('hidden');
+          document.getElementById('pb-view-board')?.classList.add('hidden');
+          document.getElementById('pb-view-deck')?.classList.add('hidden');
         }
         pbHydrateFormInputs();
         setPbSheet(pbState.sheet || 1);
@@ -5806,6 +5895,10 @@
     }
 
     function switchPbMode(mode) {
+      if ((mode === 'board' || mode === 'deck') && pbState.workflowStatus !== 'Completed') {
+        alert('Presentation Board & Slide Deck unlock after Manager and Trainer approval.');
+        return;
+      }
       pbSyncFields();
       pbState.mode = mode;
       ['entry', 'board', 'deck'].forEach(m => {
@@ -6394,6 +6487,66 @@
         URL.revokeObjectURL(url);
       } catch (err) {
         alert('Error generating PowerPoint file.');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function sendPresentationToManager() {
+      pbSyncFields();
+      if (!pbState.targetEmp || !pbState.board) return;
+      const btn = document.getElementById('pb-btn-send-manager');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch('/api/presentation_board/send_to_manager', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            emp_id: pbState.targetEmp.id,
+            emp_no: pbState.targetEmp.emp_no,
+            viewer_emp_no: currentUser?.emp_no || '',
+            board: pbState.board
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          alert(data.error || 'Failed to send presentation to Manager.');
+          return;
+        }
+        alert(data.message || 'Presentation Board sent to Manager for approval.');
+        await loadPresentationBoardTab(pbState.targetEmp.id);
+      } catch (err) {
+        alert('Error sending presentation to Manager.');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function managerApprovePresentationBoard() {
+      pbSyncFields();
+      if (!pbState.targetEmp || !pbState.board) return;
+      const btn = document.getElementById('pb-btn-manager-approve');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch('/api/presentation_board/manager_approve', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            emp_id: pbState.targetEmp.id,
+            emp_no: pbState.targetEmp.emp_no,
+            viewer_emp_no: currentUser?.emp_no || '',
+            board: pbState.board
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          alert(data.error || 'Failed to approve presentation board.');
+          return;
+        }
+        alert(data.message || 'Presentation Board approved by Manager. Send to Trainer is now enabled.');
+        await loadPresentationBoardTab(pbState.targetEmp.id);
+      } catch (err) {
+        alert('Error approving presentation board.');
       } finally {
         if (btn) btn.disabled = false;
       }
