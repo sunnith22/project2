@@ -78,8 +78,11 @@ def get_employees():
         params.extend(allowed_emp_nos)
 
     if area and area != 'ALL':
-        query += ' AND working_area = ?'
-        params.append(area)
+        area_list = [x.strip().upper() for x in str(area).split(',') if x.strip() and x.strip().upper() != 'ALL']
+        if area_list:
+            aph = ','.join(['?'] * len(area_list))
+            query += f' AND UPPER(COALESCE(working_area, \'\')) IN ({aph})'
+            params.extend(area_list)
     if level and level != 'ALL':
         query += ' AND current_level = ?'
         params.append(int(level))
@@ -129,6 +132,8 @@ def get_employees():
 
     # Batch enrollment stage fallback map (Stages 1-17)
     enroll_stage_by_eno = {}
+    basic_done_enos = set()
+    adv_done_enos = set()
     be_rows_by_eid = {}
     be_rows_by_eno = {}
     try:
@@ -141,26 +146,47 @@ def get_employees():
             LEFT JOIN training_batches tb ON (be.batch_id = tb.id OR be.batch_code = tb.batch_code)
             WHERE LOWER(COALESCE(be.completion_status, '')) NOT IN ('dropped', 'cancelled')
         """).fetchall()
+        today_s = datetime.now().strftime('%Y-%m-%d')
         for br in be_rows:
             bd = dict(br)
             eid_b = bd.get('emp_id')
             eno_b = (bd.get('emp_no') or '').strip().upper()
             st_txt = str(bd.get('completion_status') or '').strip()
+            st_l = st_txt.lower()
+            bst_l = str(bd.get('batch_status') or '').strip().lower()
+            end_s = str(bd.get('end_date') or bd.get('start_date') or '').strip()[:10]
             cat_b = str(bd.get('cat') or '').strip()
+            is_batch_done = (
+                bst_l == 'completed'
+                or st_l in ('training completed', 'certified', 'completed')
+                or (len(end_s) == 10 and end_s < today_s)
+            )
             if eid_b is not None:
                 be_rows_by_eid.setdefault(int(eid_b), []).append(bd)
             if eno_b:
                 be_rows_by_eno.setdefault(eno_b, []).append(bd)
+                if is_batch_done:
+                    if 'advance' in cat_b.lower():
+                        adv_done_enos.add(eno_b)
+                    else:
+                        basic_done_enos.add(eno_b)
                 if eno_b.isdigit():
-                    be_rows_by_eno.setdefault(eno_b.lstrip('0') or '0', []).append(bd)
-                    be_rows_by_eno.setdefault(eno_b.zfill(5), []).append(bd)
+                    u_no = eno_b.lstrip('0') or '0'
+                    p_no = eno_b.zfill(5)
+                    be_rows_by_eno.setdefault(u_no, []).append(bd)
+                    be_rows_by_eno.setdefault(p_no, []).append(bd)
+                    if is_batch_done:
+                        if 'advance' in cat_b.lower():
+                            adv_done_enos.update((u_no, p_no))
+                        else:
+                            basic_done_enos.update((u_no, p_no))
                 stg = 0
                 m_stg = re.search(r'stage\s*(\d+)', st_txt, re.IGNORECASE)
                 if m_stg:
                     stg = max(1, min(TPS_TOTAL_STAGES, int(m_stg.group(1))))
-                elif st_txt.lower() in ('certified', 'completed'):
+                elif st_l in ('certified', 'completed'):
                     stg = TPS_TOTAL_STAGES if cat_b == 'TPS Advance' else TPS_BASIC_STAGE_MAX
-                elif 'training completed' in st_txt.lower():
+                elif 'training completed' in st_l:
                     stg = 1
                 if stg > enroll_stage_by_eno.get(eno_b, 0):
                     enroll_stage_by_eno[eno_b] = stg
@@ -234,6 +260,8 @@ def get_employees():
         e['stage_proofs'] = proofs_by_emp.get(e['id'], [])
         e['progress_status'] = dl_info['progress_status']
         e['progress_status_reason'] = dl_info['progress_status_reason']
+        e['basic_training_completed'] = bool(is_emp_basic_certified(e) or eno in basic_done_enos or (e.get('hierarchy_role') in TPS_BASIC_ROLES and int(e.get('training_status') or 0) >= 2))
+        e['advance_training_completed'] = bool(is_emp_advance_certified(e) or eno in adv_done_enos or (e.get('hierarchy_role') in TPS_ADVANCE_ROLES and int(e.get('training_status') or 0) >= 2))
         e.pop('password', None)
 
     conn.close()

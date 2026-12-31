@@ -382,8 +382,24 @@ def send_batch_schedule_emails(conn, batch, members, mail_type="batch_scheduled"
     }
 
 
-def _build_presentation_board_email(emp_name, emp_no, mail_type, actor_name="", recipient_name="", batch_info="", eval_overall=""):
-    if mail_type == "submitted_to_manager":
+def _build_presentation_board_email(emp_name, emp_no, mail_type, actor_name="", recipient_name="", batch_info="", eval_overall="", remarks=""):
+    if mail_type == "manager_remarks_returned":
+        subject = f"[TIEI TPS] Manager Remarks on Presentation Board: {emp_name} (#{emp_no})"
+        greeting = f"Dear {recipient_name or emp_name},"
+        intro = (
+            f"Your reporting manager {actor_name or 'Manager'} reviewed your TPS Action Learning Presentation Board "
+            f"and added remarks for revision before approving."
+        )
+        rows = [
+            ("Associate", f"{emp_name} (#{emp_no})"),
+            ("Batch / Program", batch_info or "TPS Program"),
+            ("Reviewed By", actor_name or "Reporting Manager"),
+            ("Manager Remarks", remarks or "Please review and update."),
+            ("Action Required", "Open Presentation Board -> Read Remarks -> Update Steps 1–5 -> Resend to Manager"),
+        ]
+        cta_note = "Please update your presentation based on the remarks above and send it back to your Manager for approval."
+        header_sub = "Manager Remarks & Revision Request"
+    elif mail_type == "submitted_to_manager":
         subject = f"[TIEI TPS] Presentation Board Pending Manager Approval: {emp_name} (#{emp_no})"
         greeting = f"Dear {recipient_name or 'Manager'},"
         intro = (
@@ -484,9 +500,13 @@ def send_presentation_board_email(
     actor_name="",
     batch_info="",
     eval_overall="",
+    remarks="",
 ):
     """
     Sends presentation board workflow notifications:
+      - 'submitted_to_manager': notifies reporting manager
+      - 'manager_remarks_returned': notifies associate with manager remarks to revise
+      - 'manager_approved': notifies associate that Send to Trainer is unlocked
       - 'submitted_to_trainer': notifies assigned trainer (or fallback coordinator)
       - 'trainer_completed': notifies associate (falling back to reporting boss if no email)
     Always logs to email_logs and gracefully handles unconfigured SMTP.
@@ -497,7 +517,7 @@ def send_presentation_board_email(
 
     to_email = str(recipient_email or "").strip()
     to_name = str(recipient_name or "").strip()
-    if mail_type in ("trainer_completed", "manager_approved") and (not to_email or "@" not in to_email):
+    if mail_type in ("trainer_completed", "manager_approved", "manager_remarks_returned") and (not to_email or "@" not in to_email):
         to_email, routed_via, boss_name = _resolve_recipient_email(conn, target_emp)
         if routed_via == "boss":
             to_name = f"{boss_name} (Reporting Boss of {emp_name})"
@@ -512,6 +532,7 @@ def send_presentation_board_email(
         recipient_name=to_name,
         batch_info=batch_info,
         eval_overall=eval_overall,
+        remarks=remarks,
     )
 
     if not to_email or "@" not in to_email:

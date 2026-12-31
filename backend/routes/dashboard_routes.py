@@ -74,8 +74,10 @@ def _get_completed_training_emp_nos(cursor):
 def get_stats():
     trigger_debounced_emp_sync(get_db)
     supervisor = request.args.get('supervisor') or request.args.get('current_user') or request.args.get('emp_no')
-    dept_filter = (request.args.get('department') or request.args.get('dept') or '').strip()
-    dept_filter_up = dept_filter.upper() if dept_filter and dept_filter.upper() != 'ALL' else ''
+    dept_filter_raw = (request.args.get('departments') or request.args.get('department') or request.args.get('dept') or '').strip()
+    selected_depts = [x.strip() for x in dept_filter_raw.split(',') if x.strip() and x.strip().upper() != 'ALL']
+    selected_depts_up = {x.upper() for x in selected_depts}
+    dept_filter = ','.join(selected_depts) if selected_depts else 'ALL'
     conn = get_db()
     ensure_app_schema(conn)
     sync_completed_training_stages(conn)
@@ -143,10 +145,10 @@ def get_stats():
         for e in all_scoped_emps
         if e.get('hierarchy_role') in TPS_ELIGIBLE_ROLES and (e.get('working_area') or '').strip()
     })
-    if dept_filter_up:
+    if selected_depts_up:
         scoped_emps = [
             e for e in all_scoped_emps
-            if (e.get('working_area') or '').strip().upper() == dept_filter_up
+            if (e.get('working_area') or '').strip().upper() in selected_depts_up
         ]
     else:
         scoped_emps = all_scoped_emps
@@ -411,9 +413,10 @@ def get_stats():
         placeholders = ','.join(['?'] * len(allowed_emp_nos))
         cert_sql += f" AND e.emp_no IN ({placeholders})"
         cert_params.extend(list(allowed_emp_nos))
-    if dept_filter_up:
-        cert_sql += " AND UPPER(COALESCE(e.working_area, '')) = ?"
-        cert_params.append(dept_filter_up)
+    if selected_depts_up:
+        d_ph = ','.join(['?'] * len(selected_depts_up))
+        cert_sql += f" AND UPPER(COALESCE(e.working_area, '')) IN ({d_ph})"
+        cert_params.extend(sorted(selected_depts_up))
     cert_rows = cursor.execute(cert_sql, cert_params).fetchall()
     for r in cert_rows:
         d_str = str((r['issue_date'] if isinstance(r, dict) else r[0]) or '')
@@ -564,8 +567,8 @@ def get_plant_map_zone_drilldown(zone_id):
     if map_mode not in ('certified', 'trained'):
         map_mode = 'certified'
     supervisor = request.args.get('supervisor') or request.args.get('emp_no')
-    dept_filter = (request.args.get('department') or request.args.get('dept') or '').strip()
-    dept_filter_up = dept_filter.upper() if dept_filter and dept_filter.upper() != 'ALL' else ''
+    dept_filter_raw = (request.args.get('departments') or request.args.get('department') or request.args.get('dept') or '').strip()
+    selected_depts_up = {x.strip().upper() for x in dept_filter_raw.split(',') if x.strip() and x.strip().upper() != 'ALL'}
 
     zone_meta = next((z for z in PLANT_MAP_ZONES if z['zone_id'] == zone_key), None)
     if not zone_meta:
@@ -631,7 +634,7 @@ def get_plant_map_zone_drilldown(zone_id):
         e = dict(r)
         if e.get('hierarchy_role') not in TPS_ELIGIBLE_ROLES:
             continue
-        if dept_filter_up and (e.get('working_area') or '').strip().upper() != dept_filter_up:
+        if selected_depts_up and (e.get('working_area') or '').strip().upper() not in selected_depts_up:
             continue
         if map_working_area_to_zone(e.get('working_area')) != zone_key:
             continue

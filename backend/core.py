@@ -90,8 +90,7 @@ def map_working_area_to_zone(working_area):
     return 'OTHERS'
 
 DEPT_GROUPS = [
-    ("Mfg", "Mfg"),
-    ("Assembly", "Assembly"),
+    ("Mfg & Assembly", "Mfg & Assembly"),
     ("Quality", "Quality"),
     ("Maint.", "Maintenance"),
     ("Logistics", "Logistics"),
@@ -108,10 +107,8 @@ def map_working_area_to_dept_group(working_area):
         return 'Quality'
     if any(k in up for k in ('MAINTENANCE', 'TOOL MGMT', 'DIE MAINTENANCE', 'UTILITY', 'INFRA', 'FACILITY')):
         return 'Maint.'
-    if any(k in up for k in ('ASSY', 'ASSEMBLY')):
-        return 'Assembly'
-    if any(k in up for k in ('ENG-PROD', 'TNGA - HEAD', 'TNGA - BLOCK', 'TNGA - CRANK', 'TNGA - MACHINING', 'PRODUCTION', 'MANUFACTURING', 'PE -', 'PE-', 'PLANT ENGINEERING', 'SHOP FLOOR')):
-        return 'Mfg'
+    if any(k in up for k in ('ASSY', 'ASSEMBLY', 'ENG-PROD', 'TNGA - HEAD', 'TNGA - BLOCK', 'TNGA - CRANK', 'TNGA - MACHINING', 'PRODUCTION', 'MANUFACTURING', 'PE -', 'PE-', 'PLANT ENGINEERING', 'SHOP FLOOR')):
+        return 'Mfg & Assembly'
     return 'Support'
 
 

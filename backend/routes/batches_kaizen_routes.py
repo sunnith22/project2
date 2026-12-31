@@ -1915,6 +1915,8 @@ def manage_presentation_board():
         manager_name = None
         manager_approved_at = None
         manager_approved_by = None
+        manager_remarks = None
+        manager_remarks_at = None
         submitted_to_trainer_at = None
         submitted_to_trainer_by = None
         trainer_name = None
@@ -1932,6 +1934,8 @@ def manage_presentation_board():
             manager_name = pb.get('manager_name')
             manager_approved_at = pb.get('manager_approved_at')
             manager_approved_by = pb.get('manager_approved_by')
+            manager_remarks = pb.get('manager_remarks')
+            manager_remarks_at = pb.get('manager_remarks_at')
             submitted_to_trainer_at = pb.get('submitted_to_trainer_at')
             submitted_to_trainer_by = pb.get('submitted_to_trainer_by')
             trainer_name = pb.get('trainer_name')
@@ -1949,10 +1953,12 @@ def manage_presentation_board():
         else:
             board_obj = _build_default_presentation_board(cursor, target_row)
 
-        can_manager_approve = is_admin or (
-            viewer_row is not None
-            and target_row['emp_no'] in viewer_sub_set
-            and viewer_row['emp_no'] != target_row['emp_no']
+        is_owner = (viewer_row is not None and str(viewer_row.get('emp_no') or '').upper() == str(target_row.get('emp_no') or '').upper())
+        can_manager_approve = (not is_owner) and (
+            is_admin or (
+                viewer_row is not None
+                and target_row['emp_no'] in viewer_sub_set
+            )
         )
 
         conn.close()
@@ -1968,11 +1974,18 @@ def manage_presentation_board():
             "associates": associates,
             "pending_manager_reviews": pending_manager_reviews,
             "pending_trainer_reviews": pending_trainer_reviews,
-            "can_edit_associate_sheets": True,
+            "is_owner": is_owner,
+            "can_edit_associate_sheets": is_owner,
             "can_manager_approve": can_manager_approve,
             "can_edit_trainer_eval": is_admin,
             "workflow_status": workflow_status,
             "submitted_to_manager_at": submitted_to_manager_at,
+            "submitted_to_manager_by": submitted_to_manager_by,
+            "manager_name": manager_name,
+            "manager_approved_at": manager_approved_at,
+            "manager_approved_by": manager_approved_by,
+            "manager_remarks": manager_remarks,
+            "manager_remarks_at": manager_remarks_at,
             "submitted_to_manager_by": submitted_to_manager_by,
             "manager_name": manager_name,
             "manager_approved_at": manager_approved_at,
@@ -2234,26 +2247,17 @@ def manager_approve_presentation_board():
         return jsonify({"success": False, "error": "Only the reporting Manager or TPS Coordinator can approve Steps 1–5."}), 403
 
     existing = cursor.execute('SELECT * FROM presentation_boards WHERE emp_id = ?', (target_row['id'],)).fetchone()
-    if not isinstance(board_payload, dict):
-        if existing:
-            try:
-                board_payload = json.loads(dict(existing).get('board_json') or '{}')
-            except Exception:
-                board_payload = {}
-        else:
-            board_payload = _build_default_presentation_board(cursor, target_row)
+    # Manager is read-only on employee's Steps 1-5: preserve existing board_json
+    if existing:
+        board_str = dict(existing).get('board_json') or '{}'
+    elif isinstance(board_payload, dict):
+        board_str = json.dumps(board_payload, ensure_ascii=False)
+    else:
+        board_str = json.dumps(_build_default_presentation_board(cursor, target_row), ensure_ascii=False)
 
-    if not is_admin and existing:
-        try:
-            prev_eval = json.loads(dict(existing).get('board_json') or '{}')
-        except Exception:
-            prev_eval = {}
-        for ef in ('eval_3m', 'eval_kvp', 'eval_37', 'eval_38', 'eval_39'):
-            board_payload[ef] = prev_eval.get(ef, '')
-
+    manager_remarks = str(data.get('manager_remarks') or '').strip()
     now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     actor = f"{viewer_row['name']} (#{viewer_row['emp_no']})" if viewer_row else (viewer_no or 'Manager')
-    board_str = json.dumps(board_payload, ensure_ascii=False)
 
     if existing:
         cursor.execute('''
@@ -2261,17 +2265,20 @@ def manager_approve_presentation_board():
             SET emp_no = ?, emp_name = ?, board_json = ?,
                 workflow_status = 'Manager Approved',
                 manager_approved_at = ?, manager_approved_by = ?,
+                manager_remarks = CASE WHEN ? != '' THEN ? ELSE manager_remarks END,
+                manager_remarks_at = CASE WHEN ? != '' THEN ? ELSE manager_remarks_at END,
                 updated_by = ?, updated_at = ?
             WHERE emp_id = ?
-        ''', (target_row['emp_no'], target_row['name'], board_str, now_str, actor, actor, now_str, target_row['id']))
+        ''', (target_row['emp_no'], target_row['name'], board_str, now_str, actor, manager_remarks, manager_remarks, manager_remarks, now_str, actor, now_str, target_row['id']))
     else:
         cursor.execute('''
             INSERT INTO presentation_boards (
                 emp_id, emp_no, emp_name, board_json,
                 workflow_status, manager_approved_at, manager_approved_by,
+                manager_remarks, manager_remarks_at,
                 updated_by, updated_at, created_at
-            ) VALUES (?, ?, ?, ?, 'Manager Approved', ?, ?, ?, ?, ?)
-        ''', (target_row['id'], target_row['emp_no'], target_row['name'], board_str, now_str, actor, actor, now_str, now_str))
+            ) VALUES (?, ?, ?, ?, 'Manager Approved', ?, ?, ?, ?, ?, ?, ?)
+        ''', (target_row['id'], target_row['emp_no'], target_row['name'], board_str, now_str, actor, manager_remarks or None, now_str if manager_remarks else None, actor, now_str, now_str))
 
     _, _, _, batch_info = _resolve_board_trainer(cursor, target_row['id'])
     conn.commit()
@@ -2290,9 +2297,98 @@ def manager_approve_presentation_board():
         "workflow_status": "Manager Approved",
         "manager_approved_at": now_str,
         "manager_approved_by": actor,
+        "manager_remarks": manager_remarks,
+        "manager_remarks_at": now_str if manager_remarks else None,
         "saved_at": now_str,
         "email_result": mail_result,
         "message": f"Approved by Manager ({actor}). 'Send to Trainer' is now enabled. {mail_result.get('message', '')}".strip(),
+    })
+
+
+@batches_kaizen_bp.route('/api/presentation_board/manager_return', methods=['POST'])
+def manager_return_presentation_board():
+    data = request.get_json(silent=True) or {}
+    viewer_no = str(data.get('viewer_emp_no') or request.headers.get('X-User-Emp-No') or '').strip()
+    target_emp_id = data.get('emp_id')
+    target_emp_no = str(data.get('emp_no') or '').strip()
+    manager_remarks = str(data.get('manager_remarks') or '').strip()
+
+    if not manager_remarks:
+        return jsonify({"success": False, "error": "Please enter remarks before sending back to the employee."}), 400
+
+    conn = get_db()
+    ensure_app_schema(conn)
+    cursor = conn.cursor()
+
+    viewer_row = None
+    if viewer_no:
+        vr = cursor.execute('SELECT * FROM employees WHERE UPPER(emp_no) = ?', (viewer_no.upper(),)).fetchone()
+        viewer_row = dict(vr) if vr else None
+    is_admin = is_tps_admin_user(viewer_row.get('hierarchy_role') if viewer_row else None, viewer_no)
+
+    tr = None
+    if target_emp_id and str(target_emp_id).isdigit():
+        tr = cursor.execute('SELECT * FROM employees WHERE id = ?', (int(target_emp_id),)).fetchone()
+    elif target_emp_no:
+        tr = cursor.execute('SELECT * FROM employees WHERE UPPER(emp_no) = ?', (target_emp_no.upper(),)).fetchone()
+    if not tr:
+        conn.close()
+        return jsonify({"success": False, "error": "Target employee not found."}), 404
+    target_row = dict(tr)
+
+    viewer_sub_set = set(get_subordinate_emp_nos(cursor, viewer_row['emp_no'])) if viewer_row else set()
+    can_review = is_admin or (
+        viewer_row is not None
+        and target_row['emp_no'] in viewer_sub_set
+        and viewer_row['emp_no'] != target_row['emp_no']
+    )
+    if not can_review:
+        conn.close()
+        return jsonify({"success": False, "error": "Only the reporting Manager or TPS Coordinator can return remarks."}), 403
+
+    existing = cursor.execute('SELECT * FROM presentation_boards WHERE emp_id = ?', (target_row['id'],)).fetchone()
+    now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    actor = f"{viewer_row['name']} (#{viewer_row['emp_no']})" if viewer_row else (viewer_no or 'Manager')
+
+    if existing:
+        cursor.execute('''
+            UPDATE presentation_boards
+            SET workflow_status = 'Changes Requested',
+                manager_remarks = ?, manager_remarks_at = ?,
+                updated_by = ?, updated_at = ?
+            WHERE emp_id = ?
+        ''', (manager_remarks, now_str, actor, now_str, target_row['id']))
+    else:
+        default_str = json.dumps(_build_default_presentation_board(cursor, target_row), ensure_ascii=False)
+        cursor.execute('''
+            INSERT INTO presentation_boards (
+                emp_id, emp_no, emp_name, board_json,
+                workflow_status, manager_remarks, manager_remarks_at,
+                updated_by, updated_at, created_at
+            ) VALUES (?, ?, ?, ?, 'Changes Requested', ?, ?, ?, ?, ?)
+        ''', (target_row['id'], target_row['emp_no'], target_row['name'], default_str, manager_remarks, now_str, actor, now_str, now_str))
+
+    _, _, _, batch_info = _resolve_board_trainer(cursor, target_row['id'])
+    conn.commit()
+    mail_result = send_presentation_board_email(
+        conn,
+        target_row,
+        mail_type="manager_remarks_returned",
+        recipient_email=str(target_row.get('email') or '').strip(),
+        recipient_name=target_row.get('name') or 'Associate',
+        actor_name=actor,
+        batch_info=batch_info,
+        remarks=manager_remarks,
+    )
+    conn.close()
+    return jsonify({
+        "success": True,
+        "workflow_status": "Changes Requested",
+        "manager_remarks": manager_remarks,
+        "manager_remarks_at": now_str,
+        "saved_at": now_str,
+        "email_result": mail_result,
+        "message": f"Remarks sent back to {target_row['name']}. {mail_result.get('message', '')}".strip(),
     })
 
 
@@ -2440,14 +2536,18 @@ def trainer_submit_presentation_board():
     target_row = dict(tr)
 
     existing = cursor.execute('SELECT * FROM presentation_boards WHERE emp_id = ?', (target_row['id'],)).fetchone()
-    if not isinstance(board_payload, dict):
-        if existing:
-            try:
-                board_payload = json.loads(dict(existing).get('board_json') or '{}')
-            except Exception:
-                board_payload = {}
-        else:
-            board_payload = _build_default_presentation_board(cursor, target_row)
+    # Trainer is read-only on employee's Steps 1-5: update only the 5 evaluation fields
+    if existing:
+        try:
+            merged_board = json.loads(dict(existing).get('board_json') or '{}')
+        except Exception:
+            merged_board = _build_default_presentation_board(cursor, target_row)
+    else:
+        merged_board = _build_default_presentation_board(cursor, target_row)
+    if isinstance(board_payload, dict):
+        for ef in ('eval_3m', 'eval_kvp', 'eval_37', 'eval_38', 'eval_39'):
+            merged_board[ef] = board_payload.get(ef, merged_board.get(ef, ''))
+    board_payload = merged_board
 
     now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     actor = f"{viewer_row['name']} (#{viewer_row['emp_no']})" if viewer_row else (viewer_no or 'TPS Trainer')
