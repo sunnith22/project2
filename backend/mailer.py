@@ -410,24 +410,27 @@ def _build_presentation_board_email(emp_name, emp_no, mail_type, actor_name="", 
             ("Associate", f"{emp_name} (#{emp_no})"),
             ("Batch / Program", batch_info or "TPS Program"),
             ("Submitted By", actor_name or f"{emp_name} (#{emp_no})"),
-            ("Action Required", "Open Presentation Board -> Review Steps 1–5 -> Click Approve for Trainer"),
+            ("Action Required", "Open Presentation Board -> Review Steps 1–5 -> Enter Remarks & Click Approve"),
         ]
-        cta_note = "Once you approve, the 'Send to Trainer' option will be enabled for the associate."
+        cta_note = "Once you enter remarks and click Approve, the employee will be notified to update their deck and send it to the Trainer."
         header_sub = "Manager Approval Request"
     elif mail_type == "manager_approved":
         subject = f"[TIEI TPS] Presentation Board Approved by Manager: {emp_name} (#{emp_no})"
         greeting = f"Dear {recipient_name or emp_name},"
         intro = (
             f"Your reporting manager {actor_name or 'Manager'} has reviewed and approved Steps 1 to 5 "
-            f"of your TPS Action Learning Presentation Board. You can now click 'Send to Trainer'."
+            f"of your TPS Action Learning Presentation Board with remarks. Please review the remarks, "
+            f"make any updates needed, and click 'Send to Trainer'."
         )
         rows = [
             ("Associate", f"{emp_name} (#{emp_no})"),
             ("Batch / Program", batch_info or "TPS Program"),
             ("Approved By", actor_name or "Reporting Manager"),
-            ("Next Step", "Open Presentation Board -> Step 5 -> Click 'Send to Trainer'"),
         ]
-        cta_note = "After the Trainer fills the final evaluation slide and approves, you will be able to generate your Slide Deck and download the .pptx."
+        if remarks:
+            rows.append(("Manager Remarks", remarks))
+        rows.append(("Next Step", "Open Presentation Board -> Review Remarks -> Update Steps 1–5 -> Click 'Send to Trainer'"))
+        cta_note = "After the Trainer fills the final evaluation slide (Step 6) and approves, you will be able to generate your Slide Deck and download the .pptx."
         header_sub = "Manager Approval Completed"
     elif mail_type == "submitted_to_trainer":
         subject = f"[TIEI TPS] Presentation Board Ready for Review: {emp_name} (#{emp_no})"

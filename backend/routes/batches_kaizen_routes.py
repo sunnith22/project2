@@ -1975,6 +1975,8 @@ def manage_presentation_board():
             "pending_manager_reviews": pending_manager_reviews,
             "pending_trainer_reviews": pending_trainer_reviews,
             "is_owner": is_owner,
+            "is_trainer_admin": is_admin,
+            "is_manager_reviewer": (not is_owner) and (not is_admin) and can_manager_approve,
             "can_edit_associate_sheets": is_owner,
             "can_manager_approve": can_manager_approve,
             "can_edit_trainer_eval": is_admin,
@@ -1986,10 +1988,6 @@ def manage_presentation_board():
             "manager_approved_by": manager_approved_by,
             "manager_remarks": manager_remarks,
             "manager_remarks_at": manager_remarks_at,
-            "submitted_to_manager_by": submitted_to_manager_by,
-            "manager_name": manager_name,
-            "manager_approved_at": manager_approved_at,
-            "manager_approved_by": manager_approved_by,
             "submitted_to_trainer_at": submitted_to_trainer_at,
             "submitted_to_trainer_by": submitted_to_trainer_by,
             "trainer_name": trainer_name,
@@ -2031,14 +2029,23 @@ def manage_presentation_board():
         if not viewer_row:
             conn.close()
             return jsonify({"success": False, "error": "Authentication required."}), 403
-        allowed_set = {viewer_row['emp_no']} | set(get_subordinate_emp_nos(cursor, viewer_row['emp_no']))
-        if target_row['emp_no'] not in allowed_set:
+        if str(viewer_row.get('emp_no') or '').upper() != str(target_row.get('emp_no') or '').upper():
             conn.close()
-            return jsonify({"success": False, "error": "Access Denied."}), 403
+            return jsonify({"success": False, "error": "Only the associate can edit Steps 1–5."}), 403
 
     existing = cursor.execute('SELECT * FROM presentation_boards WHERE emp_id = ?', (target_row['id'],)).fetchone()
-    if not is_admin:
-        # Preserve Trainer/Master Trainer evaluation fields when edited by non-admin
+    if is_admin and existing:
+        # Trainer / Admin cannot overwrite employee's Steps 1-5; update only the 5 evaluation fields
+        try:
+            merged_admin = json.loads(dict(existing).get('board_json') or '{}')
+        except Exception:
+            merged_admin = _build_default_presentation_board(cursor, target_row)
+        for ef in ('eval_3m', 'eval_kvp', 'eval_37', 'eval_38', 'eval_39'):
+            if ef in board_payload:
+                merged_admin[ef] = board_payload.get(ef, '')
+        board_payload = merged_admin
+    elif not is_admin:
+        # Preserve Trainer/Master Trainer evaluation fields when edited by associate
         prev_eval = {}
         if existing:
             try:
@@ -2256,6 +2263,9 @@ def manager_approve_presentation_board():
         board_str = json.dumps(_build_default_presentation_board(cursor, target_row), ensure_ascii=False)
 
     manager_remarks = str(data.get('manager_remarks') or '').strip()
+    if not manager_remarks:
+        conn.close()
+        return jsonify({"success": False, "error": "Manager remarks are mandatory before approving."}), 400
     now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     actor = f"{viewer_row['name']} (#{viewer_row['emp_no']})" if viewer_row else (viewer_no or 'Manager')
 
@@ -2265,11 +2275,11 @@ def manager_approve_presentation_board():
             SET emp_no = ?, emp_name = ?, board_json = ?,
                 workflow_status = 'Manager Approved',
                 manager_approved_at = ?, manager_approved_by = ?,
-                manager_remarks = CASE WHEN ? != '' THEN ? ELSE manager_remarks END,
-                manager_remarks_at = CASE WHEN ? != '' THEN ? ELSE manager_remarks_at END,
+                manager_remarks = ?,
+                manager_remarks_at = ?,
                 updated_by = ?, updated_at = ?
             WHERE emp_id = ?
-        ''', (target_row['emp_no'], target_row['name'], board_str, now_str, actor, manager_remarks, manager_remarks, manager_remarks, now_str, actor, now_str, target_row['id']))
+        ''', (target_row['emp_no'], target_row['name'], board_str, now_str, actor, manager_remarks, now_str, actor, now_str, target_row['id']))
     else:
         cursor.execute('''
             INSERT INTO presentation_boards (
@@ -2278,7 +2288,7 @@ def manager_approve_presentation_board():
                 manager_remarks, manager_remarks_at,
                 updated_by, updated_at, created_at
             ) VALUES (?, ?, ?, ?, 'Manager Approved', ?, ?, ?, ?, ?, ?, ?)
-        ''', (target_row['id'], target_row['emp_no'], target_row['name'], board_str, now_str, actor, manager_remarks or None, now_str if manager_remarks else None, actor, now_str, now_str))
+        ''', (target_row['id'], target_row['emp_no'], target_row['name'], board_str, now_str, actor, manager_remarks, now_str, actor, now_str, now_str))
 
     _, _, _, batch_info = _resolve_board_trainer(cursor, target_row['id'])
     conn.commit()
@@ -2290,6 +2300,7 @@ def manager_approve_presentation_board():
         recipient_name=target_row.get('name') or 'Associate',
         actor_name=actor,
         batch_info=batch_info,
+        remarks=manager_remarks,
     )
     conn.close()
     return jsonify({
@@ -2298,10 +2309,10 @@ def manager_approve_presentation_board():
         "manager_approved_at": now_str,
         "manager_approved_by": actor,
         "manager_remarks": manager_remarks,
-        "manager_remarks_at": now_str if manager_remarks else None,
+        "manager_remarks_at": now_str,
         "saved_at": now_str,
         "email_result": mail_result,
-        "message": f"Approved by Manager ({actor}). 'Send to Trainer' is now enabled. {mail_result.get('message', '')}".strip(),
+        "message": f"Approved by Manager ({actor}). Alert sent to {target_row['name']} with your remarks. {mail_result.get('message', '')}".strip(),
     })
 
 
