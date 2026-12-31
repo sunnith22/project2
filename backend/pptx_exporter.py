@@ -17,11 +17,11 @@ from xml.sax.saxutils import escape as _xml_escape
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 LOGO_PATH = os.path.abspath(os.path.join(BASE_DIR, "..", "frontend", "static", "img", "tiei_logo.png"))
 
-W_IN = 13.333
+W_IN = 13.333333
 H_IN = 7.5
 INCH = 914400
-W_EMU = int(W_IN * INCH)
-H_EMU = int(H_IN * INCH)
+W_EMU = 12192000  # Exact 16:9 widescreen (13.333333 in)
+H_EMU = 6858000   # Exact 7.5 in
 
 # Template D — TIEI Modern Clean Blue Palette
 T_BG = "F4F7FA"
@@ -75,7 +75,7 @@ def _rect(sp_id, x, y, w, h, fill_hex=None, line_hex=None, line_pt=0.75, radius=
         f'<p:sp><p:nvSpPr><p:cNvPr id="{sp_id}" name="R{sp_id}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'
         f'<p:spPr><a:xfrm><a:off x="{_emu(x)}" y="{_emu(y)}"/><a:ext cx="{_emu(w)}" cy="{_emu(h)}"/></a:xfrm>'
         f'<a:prstGeom prst="{prst}">{adj}</a:prstGeom>{fill}{ln}</p:spPr>'
-        f'<p:txBody><a:bodyPr/><a:lstStyle/><a:p/></p:txBody></p:sp>'
+        f'<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:sp>'
     )
 
 
@@ -176,7 +176,7 @@ def _table_shape(sp_id, x, y, w, h, col_widths_in, rows_data, header_rows=1, fon
         f'<p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr>'
         f'<p:xfrm><a:off x="{_emu(x)}" y="{_emu(y)}"/><a:ext cx="{_emu(w)}" cy="{_emu(h)}"/></p:xfrm>'
         f'<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table">'
-        f'<a:tbl><a:tblPr firstRow="1" bandRow="1"/><a:tblGrid>{grid_cols}</a:tblGrid>{"".join(tr_xml)}</a:tbl>'
+        f'<a:tbl><a:tblPr firstRow="1" bandRow="1"><a:tableStyleId>{{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}}</a:tableStyleId></a:tblPr><a:tblGrid>{grid_cols}</a:tblGrid>{"".join(tr_xml)}</a:tbl>'
         f'</a:graphicData></a:graphic></p:graphicFrame>'
     )
 
@@ -443,8 +443,9 @@ def build_presentation_pptx_bytes(board_data, emp_name="", emp_no=""):
     ], fill_hex=T_GOOD_BG, border_hex=T_GOOD, border_pt=1.25, pad_lr=0.25, anchor="ctr", radius=1500))
     slides_xml.append(_wrap_slide(s7))
 
-    # Build OOXML package
+    # Build complete ECMA-376 OOXML package matching Microsoft PowerPoint Office 365
     n = len(slides_xml)
+    now_iso = datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
     img_ext_ct = '<Default Extension="png" ContentType="image/png"/>' if has_logo else ""
     content_types = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -455,7 +456,12 @@ def build_presentation_pptx_bytes(board_data, emp_name="", emp_no=""):
         '<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>'
         '<Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>'
         '<Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/>'
+        '<Override PartName="/ppt/presProps.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presProps+xml"/>'
+        '<Override PartName="/ppt/viewProps.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.viewProps+xml"/>'
         '<Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>'
+        '<Override PartName="/ppt/tableStyles.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.tableStyles+xml"/>'
+        '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>'
+        '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>'
         + "".join(
             f'<Override PartName="/ppt/slides/slide{i}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>'
             for i in range(1, n + 1)
@@ -466,18 +472,22 @@ def build_presentation_pptx_bytes(board_data, emp_name="", emp_no=""):
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/>'
+        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>'
+        '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>'
         '</Relationships>'
     )
-    # Also keep legacy theme relationship in slideMaster ONLY (standard OOXML)
     pres_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
         'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
-        'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+        'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+        'saveSubsetFonts="1">'
         '<p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>'
         '<p:sldIdLst>'
         + "".join(f'<p:sldId id="{255 + i}" r:id="rId{i + 1}"/>' for i in range(1, n + 1))
-        + f'</p:sldIdLst><p:sldSz cx="{W_EMU}" cy="{H_EMU}" type="custom"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>'
+        + f'</p:sldIdLst><p:sldSz cx="{W_EMU}" cy="{H_EMU}"/><p:notesSz cx="6858000" cy="9144000"/>'
+        '<p:defaultTextStyle><a:defPPr><a:defRPr lang="en-US"/></a:defPPr></p:defaultTextStyle>'
+        '</p:presentation>'
     )
     pres_rels = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -487,7 +497,67 @@ def build_presentation_pptx_bytes(board_data, emp_name="", emp_no=""):
             f'<Relationship Id="rId{i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide{i}.xml"/>'
             for i in range(1, n + 1)
         )
+        + f'<Relationship Id="rId{n + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/presProps" Target="presProps.xml"/>'
+        + f'<Relationship Id="rId{n + 3}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/viewProps" Target="viewProps.xml"/>'
+        + f'<Relationship Id="rId{n + 4}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>'
+        + f'<Relationship Id="rId{n + 5}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/tableStyles" Target="tableStyles.xml"/>'
         + '</Relationships>'
+    )
+    pres_props_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<p:presentationPr xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+        'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"/>'
+    )
+    view_props_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<p:viewPr xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+        'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+        '<p:normalViewPr><p:restoredLeft sz="15620"/><p:restoredTop sz="94660"/></p:normalViewPr>'
+        '<p:slideViewPr><p:cSldViewPr><p:cViewPr varScale="1"><p:scale><a:sx n="100" d="100"/><a:sy n="100" d="100"/></p:scale><p:origin x="0" y="0"/></p:cViewPr></p:cSldViewPr></p:slideViewPr>'
+        '<p:notesTextViewPr><p:cViewPr><p:scale><a:sx n="100" d="100"/><a:sy n="100" d="100"/></p:scale><p:origin x="0" y="0"/></p:cViewPr></p:notesTextViewPr>'
+        '<p:gridSpacing cx="72008" cy="72008"/>'
+        '</p:viewPr>'
+    )
+    table_styles_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<a:tblStyleLst xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" def="{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}">'
+        '<a:tblStyle styleId="{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}" styleName="Medium Style 2 - Accent 1">'
+        '<a:wholeTbl><a:tcTxStyle><a:fontRef idx="minor"><a:schemeClr val="dk1"/></a:fontRef><a:schemeClr val="dk1"/></a:tcTxStyle>'
+        '<a:tcStyle><a:tcBdr/><a:fill><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:fill></a:tcStyle></a:wholeTbl>'
+        '<a:firstRow><a:tcTxStyle b="on"><a:fontRef idx="minor"><a:schemeClr val="lt1"/></a:fontRef><a:schemeClr val="lt1"/></a:tcTxStyle>'
+        f'<a:tcStyle><a:tcBdr/><a:fill><a:solidFill><a:srgbClr val="{T_ACCENT}"/></a:solidFill></a:fill></a:tcStyle></a:firstRow>'
+        '</a:tblStyle>'
+        '</a:tblStyleLst>'
+    )
+    core_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
+        'xmlns:dc="http://purl.org/dc/elements/1.1/" '
+        'xmlns:dcterms="http://purl.org/dc/terms/" '
+        'xmlns:dcmitype="http://purl.org/dc/dcmitype/" '
+        'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
+        f'<dc:title>TPS Presentation Board - {_x(emp_name or emp_no)}</dc:title>'
+        '<dc:creator>TIEI TPS Competency Portal</dc:creator>'
+        '<cp:lastModifiedBy>TIEI TPS Competency Portal</cp:lastModifiedBy>'
+        '<cp:revision>1</cp:revision>'
+        f'<dcterms:created xsi:type="dcterms:W3CDTF">{now_iso}</dcterms:created>'
+        f'<dcterms:modified xsi:type="dcterms:W3CDTF">{now_iso}</dcterms:modified>'
+        '</cp:coreProperties>'
+    )
+    app_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" '
+        'xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">'
+        '<Application>Microsoft Office PowerPoint</Application>'
+        '<PresentationFormat>Widescreen</PresentationFormat>'
+        f'<Slides>{n}</Slides>'
+        '<Notes>0</Notes>'
+        '<HiddenSlides>0</HiddenSlides>'
+        '<Company>Toyota Industries Engine India Pvt. Ltd.</Company>'
+        '<AppVersion>16.0000</AppVersion>'
+        '</Properties>'
     )
     logo_rel = '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/tiei_logo.png"/>' if has_logo else ""
     slide_rels = (
@@ -508,7 +578,11 @@ def build_presentation_pptx_bytes(board_data, emp_name="", emp_no=""):
         '<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" '
         'accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>'
         '<p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst>'
-        '<p:txStyles><p:titleStyle/><p:bodyStyle/><p:otherStyle/></p:txStyles>'
+        '<p:txStyles>'
+        '<p:titleStyle><a:lvl1pPr algn="l"><a:defRPr sz="3200"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="+mj-lt"/></a:defRPr></a:lvl1pPr></p:titleStyle>'
+        '<p:bodyStyle><a:lvl1pPr><a:defRPr sz="1800"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="+mn-lt"/></a:defRPr></a:lvl1pPr></p:bodyStyle>'
+        '<p:otherStyle><a:defPPr><a:defRPr lang="en-US"/></a:defPPr><a:lvl1pPr><a:defRPr sz="1400"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="+mn-lt"/></a:defRPr></a:lvl1pPr></p:otherStyle>'
+        '</p:txStyles>'
         '</p:sldMaster>'
     )
     master_rels = (
@@ -579,8 +653,13 @@ def build_presentation_pptx_bytes(board_data, emp_name="", emp_no=""):
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("[Content_Types].xml", content_types)
         zf.writestr("_rels/.rels", root_rels)
+        zf.writestr("docProps/core.xml", core_xml)
+        zf.writestr("docProps/app.xml", app_xml)
         zf.writestr("ppt/presentation.xml", pres_xml)
         zf.writestr("ppt/_rels/presentation.xml.rels", pres_rels)
+        zf.writestr("ppt/presProps.xml", pres_props_xml)
+        zf.writestr("ppt/viewProps.xml", view_props_xml)
+        zf.writestr("ppt/tableStyles.xml", table_styles_xml)
         zf.writestr("ppt/slideMasters/slideMaster1.xml", master_xml)
         zf.writestr("ppt/slideMasters/_rels/slideMaster1.xml.rels", master_rels)
         zf.writestr("ppt/slideLayouts/slideLayout1.xml", layout_xml)
